@@ -125,10 +125,10 @@ export function RemittanceGlobe3D({
     const radius = 1.32;
     const disposables: Array<{ dispose: () => void }> = [];
 
-    // 1. Inner Core Sphere (Obsidian / Slate depth)
+    // 1. Inner Core Sphere (Deep Obsidian Blue / Slate depth)
     const coreGeo = new THREE.SphereGeometry(radius * 0.985, 40, 40);
     const coreMat = new THREE.MeshBasicMaterial({
-      color: isDark ? 0x090e17 : 0xe6eef6,
+      color: isDark ? 0x060913 : 0xe6eef9,
       transparent: true,
       opacity: isDark ? 0.92 : 0.88,
     });
@@ -138,7 +138,7 @@ export function RemittanceGlobe3D({
     // 2. Subtle Graticule Wireframe Shell
     const wireGeo = new THREE.SphereGeometry(radius * 0.992, 24, 16);
     const wireMat = new THREE.MeshBasicMaterial({
-      color: isDark ? 0x1e293b : 0x94a3b8,
+      color: isDark ? 0x1e2b4a : 0x94a3b8,
       wireframe: true,
       transparent: true,
       opacity: isDark ? 0.24 : 0.22,
@@ -163,7 +163,7 @@ export function RemittanceGlobe3D({
     const latticeGeo = new THREE.BufferGeometry();
     latticeGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
     const latticeMat = new THREE.PointsMaterial({
-      color: isDark ? 0x38bdf8 : 0x0e7490,
+      color: isDark ? 0x3b82f6 : 0x1d4ed8,
       size: 0.018,
       transparent: true,
       opacity: isDark ? 0.45 : 0.4,
@@ -175,7 +175,7 @@ export function RemittanceGlobe3D({
     const jakartaPos = latLonToVector3(JAKARTA_COORDS.lat, JAKARTA_COORDS.lon, radius);
     const hubGeo = new THREE.SphereGeometry(0.042, 16, 16);
     const hubMat = new THREE.MeshBasicMaterial({
-      color: isDark ? 0x10b981 : 0x047857,
+      color: isDark ? 0x3b82f6 : 0x1d4ed8,
     });
     const jakartaMesh = new THREE.Mesh(hubGeo, hubMat);
     jakartaMesh.position.copy(jakartaPos);
@@ -184,7 +184,7 @@ export function RemittanceGlobe3D({
 
     const haloGeo = new THREE.RingGeometry(0.058, 0.085, 24);
     const haloMat = new THREE.MeshBasicMaterial({
-      color: isDark ? 0x34d399 : 0x059669,
+      color: isDark ? 0x06b6d4 : 0x0e7490,
       side: THREE.DoubleSide,
       transparent: true,
       opacity: 0.85,
@@ -219,7 +219,7 @@ export function RemittanceGlobe3D({
       const arcPoints = curve.getPoints(56);
       const arcGeo = new THREE.BufferGeometry().setFromPoints(arcPoints);
       const lineMat = new THREE.LineBasicMaterial({
-        color: isDark ? 0x22d3ee : 0x0e7490,
+        color: isDark ? 0x6366f1 : 0x4338ca,
         transparent: true,
         opacity: 0.35,
       });
@@ -229,7 +229,7 @@ export function RemittanceGlobe3D({
 
       const originGeo = new THREE.SphereGeometry(0.028, 12, 12);
       const originMat = new THREE.MeshBasicMaterial({
-        color: isDark ? 0x22d3ee : 0x0e7490,
+        color: isDark ? 0x6366f1 : 0x4338ca,
       });
       const originMesh = new THREE.Mesh(originGeo, originMat);
       originMesh.position.copy(originPos);
@@ -238,7 +238,7 @@ export function RemittanceGlobe3D({
 
       const packetGeo = new THREE.SphereGeometry(0.032, 12, 12);
       const packetMat = new THREE.MeshBasicMaterial({
-        color: isDark ? 0x34d399 : 0x047857,
+        color: isDark ? 0x22d3ee : 0x0e7490,
       });
       const packetMesh = new THREE.Mesh(packetGeo, packetMat);
       packetMesh.position.copy(curve.getPoint(0.5));
@@ -258,10 +258,10 @@ export function RemittanceGlobe3D({
     // 6. Outer Orbital Ring Accent
     const orbitGeo = new THREE.RingGeometry(radius * 1.16, radius * 1.168, 72);
     const orbitMat = new THREE.MeshBasicMaterial({
-      color: isDark ? 0x10b981 : 0x047857,
+      color: isDark ? 0x6366f1 : 0x4338ca,
       side: THREE.DoubleSide,
       transparent: true,
-      opacity: isDark ? 0.22 : 0.18,
+      opacity: isDark ? 0.24 : 0.18,
     });
     const orbitMesh = new THREE.Mesh(orbitGeo, orbitMat);
     orbitMesh.rotation.x = Math.PI / 2.35;
@@ -302,20 +302,20 @@ export function RemittanceGlobe3D({
         entry.lineMat.color.setHex(
           isSelected
             ? isDark
-              ? 0x34d399
-              : 0x047857
+              ? 0x06b6d4
+              : 0x1d4ed8
             : isDark
-              ? 0x22d3ee
-              : 0x0e7490
+              ? 0x6366f1
+              : 0x4338ca
         );
         entry.originMat.color.setHex(
           isSelected
             ? isDark
-              ? 0x34d399
-              : 0x047857
+              ? 0x3b82f6
+              : 0x1d4ed8
             : isDark
-              ? 0x38bdf8
-              : 0x0e7490
+              ? 0x818cf8
+              : 0x4338ca
         );
 
         const t = isPausedRef.current
@@ -373,10 +373,10 @@ export function RemittanceGlobe3D({
       {/* R-13: Single focal ambient radial backdrop limited strictly to the 3D Hero stage */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 opacity-60"
+        className="pointer-events-none absolute inset-0 opacity-65"
         style={{
           background:
-            'radial-gradient(circle at 52% 46%, rgba(16, 185, 129, 0.18), rgba(6, 182, 212, 0.08) 42%, transparent 72%)',
+            'radial-gradient(circle at 52% 46%, rgba(59, 130, 246, 0.22), rgba(99, 102, 241, 0.12) 44%, transparent 74%)',
         }}
       />
 

@@ -3,7 +3,6 @@
 import { KirimUtuhMark } from '@/components/brand/KirimUtuhMark';
 import { LandingNavbar } from '@/components/landing/LandingNavbar';
 import { RemittanceGlobe3D } from '@/components/landing/RemittanceGlobe3D';
-import { SimulationModal } from '@/components/landing/SimulationModal';
 import type {
   ExchangeRateQuote,
   FxCurrencyCode,
@@ -114,7 +113,6 @@ export function LandingExperience({
   const [loadingBook, setLoadingBook] = useState(false);
   const [bookError, setBookError] = useState<string | null>(null);
   const [checkingLedger, setCheckingLedger] = useState(false);
-  const [simModalOpen, setSimModalOpen] = useState(false);
 
   const handleSelectCorridor = useCallback((code: FxCurrencyCode) => {
     setSelectedCorridor(code);
@@ -228,7 +226,7 @@ export function LandingExperience({
         Lewati ke konten utama
       </a>
 
-      <LandingNavbar onOpenSimulation={() => setSimModalOpen(true)} />
+      <LandingNavbar />
 
       <main
         id="konten-utama"
@@ -264,12 +262,12 @@ export function LandingExperience({
             </p>
 
             <div className="mt-7 flex flex-wrap items-center gap-3">
-              <a
-                href="#fitur-utama"
+              <Link
+                href={`/dashboard?corridor=${selectedCorridor}`}
                 className="inline-flex min-h-[44px] items-center justify-center rounded-lg bg-[var(--ku-accent-solid)] px-5 text-sm font-semibold text-[var(--ku-accent-on-solid)] transition-colors hover:bg-[var(--ku-accent-solid-hover)] active:scale-[0.99]"
               >
-                Simulasikan Kirim Utuh
-              </a>
+                Mulai Transaksi
+              </Link>
 
               <Link
                 href="/docs"
@@ -554,7 +552,7 @@ export function LandingExperience({
                   >
                     <div className="h-full w-1/2 bg-[var(--ku-accent-solid)]" />
                     <div className="h-full w-[30%] bg-[var(--ku-cyan-text)]" />
-                    <div className="h-full w-1/5 bg-amber-500" />
+                    <div className="h-full w-1/5 bg-[var(--ku-indigo-solid)]" />
                   </div>
                   <div className="mt-2 flex justify-between font-mono text-[11px] text-[var(--ku-text-muted)]">
                     <span>50% Pokok</span>
@@ -572,7 +570,7 @@ export function LandingExperience({
                         ? 'bg-[var(--ku-accent-solid)]'
                         : index === 1
                           ? 'bg-[var(--ku-cyan-text)]'
-                          : 'bg-amber-500';
+                          : 'bg-[var(--ku-indigo-solid)]';
 
                     return (
                       <button
@@ -753,13 +751,12 @@ export function LandingExperience({
                     </p>
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={() => setSimModalOpen(true)}
+                  <Link
+                    href={`/dashboard?view=swap&corridor=${selectedCorridor}`}
                     className="inline-flex min-h-[44px] items-center justify-center rounded-lg bg-[var(--ku-accent-solid)] px-3.5 text-xs font-semibold text-[var(--ku-accent-on-solid)] hover:bg-[var(--ku-accent-solid-hover)]"
                   >
-                    Pasang Order Simulasi
-                  </button>
+                    Buka Terminal P2P
+                  </Link>
                 </div>
 
                 {/* Corridor Filter Tabs (Includes MYR which demonstrates honest Empty State per R-27) */}
@@ -842,18 +839,12 @@ export function LandingExperience({
                           Lihat Semua Koridor
                         </button>
                       )}
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (bookFilter !== 'ALL') {
-                            handleSelectCorridor(bookFilter);
-                          }
-                          setSimModalOpen(true);
-                        }}
+                      <Link
+                        href={`/dashboard?view=swap&corridor=${bookFilter === 'ALL' ? selectedCorridor : bookFilter}`}
                         className="inline-flex min-h-[44px] items-center justify-center rounded-lg bg-[var(--ku-accent-solid)] px-4 text-xs font-semibold text-[var(--ku-accent-on-solid)]"
                       >
                         Buat Antrean Pertama
-                      </button>
+                      </Link>
                     </div>
                   </div>
                 )}
@@ -963,18 +954,6 @@ export function LandingExperience({
           </div>
         </div>
       </footer>
-
-      <SimulationModal
-        open={simModalOpen}
-        onClose={() => setSimModalOpen(false)}
-        quotes={quotes}
-        initialCurrency={selectedCorridor}
-        initialAmount={sliderAmount}
-        onOrderSuccess={() => {
-          void fetchOrderBook(bookFilter);
-          void refreshLedgerHealth();
-        }}
-      />
     </div>
   );
 }

@@ -33,7 +33,38 @@ async function verifyPublicRoutes() {
       homeHtml.includes('id="p2p-market"'),
     'Expected all navbar anchor destination sections (#fitur-utama, #live-kurs, #p2p-market) to exist in DOM'
   );
-  console.log('   - / SSR HTML, landmarks, single <h1>, anchor targets & zero em-dash PASSED.');
+  assert.ok(
+    homeHtml.includes('href="/dashboard"'),
+    'Expected Mulai Transaksi CTA on / to link directly to /dashboard'
+  );
+  console.log('   - / SSR HTML, landmarks, single <h1>, /dashboard CTA link & zero em-dash PASSED.');
+
+  console.log('1b) Verifying Dynamic Workspace (/dashboard & ?view=... sub-views with Liquid Glass cards)...');
+  const dashViews = [
+    '/dashboard',
+    '/dashboard?view=swap&corridor=SAR',
+    '/dashboard?view=wallets',
+    '/dashboard?view=splits',
+    '/dashboard?view=ledger',
+  ];
+
+  for (const dashPath of dashViews) {
+    const dRes = await fetch(`${baseUrl}${dashPath}`);
+    assert.equal(dRes.status, 200, `Expected HTTP 200 on ${dashPath}`);
+    const dHtml = await dRes.text();
+    assert.match(dHtml, /<aside/, `Expected sidebar <aside> on ${dashPath}`);
+    assert.match(dHtml, /<header/, `Expected top <header> on ${dashPath}`);
+    assert.match(dHtml, /<main/, `Expected <main> on ${dashPath}`);
+    assert.ok(
+      dHtml.includes('ku-liquid-card'),
+      `Expected Liquid Glass cards (.ku-liquid-card) rendered on ${dashPath}`
+    );
+    assert.ok(
+      !dHtml.includes('\u2014'),
+      `Expected zero em-dash characters in rendered ${dashPath} HTML`
+    );
+  }
+  console.log('   - /dashboard and all 5 dynamic views HTTP 200, Liquid Glass cards & zero em-dash PASSED.');
 
   console.log('2) Verifying Fumadocs MDX Chapters (/docs, /docs/arsitektur-p2p-matching, /docs/panduan-auto-split)...');
   const docRoutes = [

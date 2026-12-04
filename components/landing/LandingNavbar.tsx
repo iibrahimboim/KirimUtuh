@@ -5,10 +5,6 @@ import { useTheme } from 'next-themes';
 import Link from 'next/link';
 import React, { useEffect, useState } from 'react';
 
-interface LandingNavbarProps {
-  onOpenSimulation: () => void;
-}
-
 const NAV_LINKS = [
   { href: '/#fitur-utama', label: 'Fitur Utama' },
   { href: '/#live-kurs', label: 'Live Kurs' },
@@ -16,7 +12,7 @@ const NAV_LINKS = [
   { href: '/docs', label: 'Dokumentasi' },
 ];
 
-export function LandingNavbar({ onOpenSimulation }: LandingNavbarProps) {
+export function LandingNavbar() {
   const { resolvedTheme, setTheme } = useTheme();
   const [mounted, setMounted] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -40,7 +36,6 @@ export function LandingNavbar({ onOpenSimulation }: LandingNavbarProps) {
 
   return (
     <header className="sticky top-3 z-40 mx-auto w-full max-w-6xl px-4 sm:px-6">
-      {/* R-10 Focal Element #1 of 2: Floating .liquid-glass header */}
       <nav
         aria-label="Navigasi utama KirimUtuh"
         className="liquid-glass rounded-2xl px-4 py-2.5 sm:px-5"
@@ -53,7 +48,6 @@ export function LandingNavbar({ onOpenSimulation }: LandingNavbarProps) {
             <KirimUtuhMark />
           </Link>
 
-          {/* Desktop Navigation */}
           <div className="hidden items-center gap-1 md:flex">
             {NAV_LINKS.map((link) => (
               <Link
@@ -66,7 +60,6 @@ export function LandingNavbar({ onOpenSimulation }: LandingNavbarProps) {
             ))}
           </div>
 
-          {/* Right Controls: Theme Toggle (R-21/R-34) + Primary CTA + Mobile Hamburger */}
           <div className="flex items-center gap-2">
             <button
               type="button"
@@ -86,13 +79,12 @@ export function LandingNavbar({ onOpenSimulation }: LandingNavbarProps) {
               )}
             </button>
 
-            <button
-              type="button"
-              onClick={onOpenSimulation}
+            <Link
+              href="/dashboard"
               className="hidden min-h-[44px] items-center justify-center rounded-lg bg-[var(--ku-accent-solid)] px-4 text-sm font-semibold text-[var(--ku-accent-on-solid)] transition-colors hover:bg-[var(--ku-accent-solid-hover)] active:scale-[0.99] sm:inline-flex"
             >
               Mulai Transaksi
-            </button>
+            </Link>
 
             <button
               type="button"
@@ -108,14 +100,13 @@ export function LandingNavbar({ onOpenSimulation }: LandingNavbarProps) {
                 </svg>
               ) : (
                 <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <path d="M4 7h16M4 12h16M4 17h16" strokeLinecap="round" />
+                  <path d="M4 7h16M4 12h16M4 17h16" stroke-linecap="round" />
                 </svg>
               )}
             </button>
           </div>
         </div>
 
-        {/* Mobile Dropdown Panel */}
         {mobileMenuOpen && (
           <div
             id="mobile-nav-panel"
@@ -132,16 +123,13 @@ export function LandingNavbar({ onOpenSimulation }: LandingNavbarProps) {
                   {link.label}
                 </Link>
               ))}
-              <button
-                type="button"
-                onClick={() => {
-                  setMobileMenuOpen(false);
-                  onOpenSimulation();
-                }}
+              <Link
+                href="/dashboard"
+                onClick={() => setMobileMenuOpen(false)}
                 className="mt-2 inline-flex min-h-[44px] w-full items-center justify-center rounded-lg bg-[var(--ku-accent-solid)] px-4 text-sm font-semibold text-[var(--ku-accent-on-solid)] hover:bg-[var(--ku-accent-solid-hover)]"
               >
                 Mulai Transaksi
-              </button>
+              </Link>
             </div>
           </div>
         )}

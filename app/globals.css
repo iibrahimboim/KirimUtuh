@@ -1,5 +1,5 @@
 @import "tailwindcss";
-@import "fumadocs-ui/css/emerald.css";
+@import "fumadocs-ui/css/ocean.css";
 @import "fumadocs-ui/css/preset.css";
 
 @theme inline {
@@ -11,53 +11,78 @@
    KirimUtuh Design Tokens (WCAG AA Verified in Both Light & Dark Obsidian Modes)
    ============================================================================ */
 :root {
-  --ku-bg: #f6f8fb;
+  --in-oklab: ;
+  --ku-bg: #eef3fb;
   --ku-bg-elevated: #ffffff;
-  --ku-bg-subtle: #edf2f7;
-  --ku-border: rgba(15, 23, 42, 0.11);
-  --ku-border-strong: rgba(4, 120, 87, 0.32);
-  --ku-text-primary: #0b1220;
-  --ku-text-secondary: #334155;
+  --ku-bg-subtle: #e1eaf6;
+  --ku-border: rgba(37, 99, 235, 0.14);
+  --ku-border-strong: rgba(79, 70, 229, 0.38);
+  --ku-text-primary: #080d1a;
+  --ku-text-secondary: #28354d;
   --ku-text-muted: #475569;
-  --ku-accent-solid: #047857;
-  --ku-accent-solid-hover: #065f46;
+  --ku-accent-solid: #1d4ed8;
+  --ku-accent-solid-hover: #4338ca;
   --ku-accent-on-solid: #ffffff;
-  --ku-accent-text: #047857;
-  --ku-accent-soft: rgba(4, 120, 87, 0.1);
+  --ku-accent-text: #1d4ed8;
+  --ku-accent-soft: rgba(59, 130, 246, 0.11);
+  --ku-indigo-solid: #4f46e5;
+  --ku-indigo-text: #4338ca;
+  --ku-indigo-soft: rgba(99, 102, 241, 0.12);
   --ku-cyan-text: #0e7490;
-  --ku-cyan-soft: rgba(14, 116, 144, 0.1);
+  --ku-cyan-soft: rgba(6, 182, 212, 0.11);
   --ku-danger-text: #b91c1c;
   --ku-danger-soft: rgba(185, 28, 28, 0.09);
-  --ku-glass-bg: rgba(255, 255, 255, 0.78);
-  --ku-glass-border: rgba(15, 23, 42, 0.1);
-  --ku-glass-shadow: 0 12px 32px -12px rgba(15, 23, 42, 0.12);
+  --ku-glass-bg: rgba(255, 255, 255, 0.84);
+  --ku-glass-border: rgba(59, 130, 246, 0.18);
+  --ku-glass-shadow: 0 12px 32px -12px rgba(30, 58, 138, 0.14);
+  --ku-liquid-top: rgba(255, 255, 255, 0.88);
+  --ku-liquid-bottom: rgba(238, 243, 251, 0.78);
+  --ku-liquid-specular: rgba(255, 255, 255, 0.95);
+  --ku-liquid-rim: rgba(59, 130, 246, 0.16);
+  --ku-liquid-drop: 0 18px 42px -18px rgba(30, 58, 138, 0.16);
+}
+
+@supports (background: linear-gradient(in oklab, white, black)) {
+  :root {
+    --in-oklab: in oklab;
+  }
 }
 
 .dark {
-  --ku-bg: #07090e;
-  --ku-bg-elevated: #0d121b;
-  --ku-bg-subtle: #121926;
-  --ku-border: rgba(255, 255, 255, 0.08);
-  --ku-border-strong: rgba(52, 211, 153, 0.34);
-  --ku-text-primary: #f3f6fa;
-  --ku-text-secondary: #c0ccdc;
-  --ku-text-muted: #94a3b8;
-  --ku-accent-solid: #10b981;
-  --ku-accent-solid-hover: #34d399;
-  --ku-accent-on-solid: #04130e;
-  --ku-accent-text: #34d399;
-  --ku-accent-soft: rgba(16, 185, 129, 0.14);
+  --ku-bg: #05070b;
+  --ku-bg-elevated: #0a0f1c;
+  --ku-bg-subtle: #11182b;
+  --ku-border: rgba(59, 130, 246, 0.15);
+  --ku-border-strong: rgba(99, 102, 241, 0.44);
+  --ku-text-primary: #f4f7fc;
+  --ku-text-secondary: #c3d0e6;
+  --ku-text-muted: #8fa2c2;
+  --ku-accent-solid: #2563eb;
+  --ku-accent-solid-hover: #4f46e5;
+  --ku-accent-on-solid: #ffffff;
+  --ku-accent-text: #60a5fa;
+  --ku-accent-soft: rgba(59, 130, 246, 0.14);
+  --ku-indigo-solid: #6366f1;
+  --ku-indigo-text: #818cf8;
+  --ku-indigo-soft: rgba(99, 102, 241, 0.16);
   --ku-cyan-text: #22d3ee;
-  --ku-cyan-soft: rgba(34, 211, 238, 0.13);
+  --ku-cyan-soft: rgba(6, 182, 212, 0.14);
   --ku-danger-text: #fca5a5;
   --ku-danger-soft: rgba(239, 68, 68, 0.14);
-  --ku-glass-bg: rgba(255, 255, 255, 0.025);
-  --ku-glass-border: rgba(255, 255, 255, 0.07);
-  --ku-glass-shadow: 0 18px 44px -16px rgba(0, 0, 0, 0.65);
+  --ku-glass-bg: rgba(59, 130, 246, 0.03);
+  --ku-glass-border: rgba(59, 130, 246, 0.15);
+  --ku-glass-shadow: 0 18px 44px -16px rgba(2, 6, 18, 0.8), 0 0 28px -10px rgba(59, 130, 246, 0.18);
+  --ku-liquid-top: rgba(16, 25, 48, 0.6);
+  --ku-liquid-bottom: rgba(8, 12, 24, 0.78);
+  --ku-liquid-specular: rgba(96, 165, 250, 0.24);
+  --ku-liquid-rim: rgba(59, 130, 246, 0.16);
+  --ku-liquid-drop: 0 22px 50px -20px rgba(2, 6, 18, 0.78), 0 0 30px -12px rgba(99, 102, 241, 0.2);
 
-  /* Align Fumadocs dark background with KirimUtuh Deep Obsidian */
-  --color-fd-background: #07090e;
-  --color-fd-card: #0d121b;
+  /* Align Fumadocs dark background with KirimUtuh Deep Obsidian Blue */
+  --color-fd-background: #05070b;
+  --color-fd-card: #0a0f1c;
+  --color-fd-primary: #60a5fa;
+  --color-fd-border: rgba(59, 130, 246, 0.18);
 }
 
 @layer base {
@@ -107,19 +132,118 @@
   }
 }
 
-/* R-10 Dose-capped glassmorphism utility (used on max 2 focal elements: Navbar & 3D HUD) */
+/* R-10 Dose-capped glassmorphism utility (blue-tinted border & soft blue-to-indigo glow) */
 .liquid-glass {
-  background: var(--ku-glass-bg);
+  background: linear-gradient(
+    135deg var(--in-oklab),
+    var(--ku-glass-bg),
+    rgba(99, 102, 241, 0.035)
+  );
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
   border: 1px solid var(--ku-glass-border);
   box-shadow: var(--ku-glass-shadow);
 }
 
-/* Solid layered surface for Bento cards & data tables (zero backdrop-blur stack) */
+/* Solid layered surface for landing Bento cards */
 .obsidian-surface {
   background-color: var(--ku-bg-elevated);
   border: 1px solid var(--ku-border);
+}
+
+/* Liquid Glass Dashboard Card (liquid-glass skill + modern-web-guidance oklab & container query) */
+.ku-liquid-card {
+  container-type: inline-size;
+  border-radius: 18px;
+  background: linear-gradient(
+    to bottom var(--in-oklab),
+    var(--ku-liquid-top),
+    var(--ku-liquid-bottom)
+  );
+  backdrop-filter: blur(18px) saturate(1.4);
+  -webkit-backdrop-filter: blur(18px) saturate(1.4);
+  box-shadow:
+    var(--ku-liquid-drop),
+    inset 0 1px 1px var(--ku-liquid-specular),
+    inset 0 -8px 20px rgba(255, 255, 255, 0.03),
+    inset 0 0 0 1px var(--ku-liquid-rim);
+  transition: box-shadow 180ms ease, transform 180ms ease;
+}
+
+.ku-liquid-card:hover {
+  box-shadow:
+    var(--ku-liquid-drop),
+    inset 0 1px 1px var(--ku-liquid-specular),
+    inset 0 -8px 20px rgba(255, 255, 255, 0.045),
+    inset 0 0 0 1px var(--ku-border-strong);
+}
+
+/* Native <dialog> top-layer scroll containment (per modern-web-guidance dialog.md) */
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  background: rgba(3, 6, 12, 0.68);
+  backdrop-filter: blur(6px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+/* Container-aware responsive table region (per modern-web-guidance responsive-table.md) */
+.ku-table-region {
+  overflow-x: auto;
+  max-inline-size: 100%;
+  container-type: inline-size;
+}
+
+.ku-table-region table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+.ku-table-region thead {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+}
+
+@container (width < 580px) {
+  .ku-table-region table.ku-stackable,
+  .ku-table-region table.ku-stackable tbody,
+  .ku-table-region table.ku-stackable tr,
+  .ku-table-region table.ku-stackable td {
+    display: block;
+  }
+
+  .ku-table-region table.ku-stackable thead {
+    display: none;
+  }
+
+  .ku-table-region table.ku-stackable tr {
+    margin-block-end: 0.75rem;
+    border-radius: 12px;
+    border: 1px solid var(--ku-border);
+    padding: 0.5rem 0.75rem;
+  }
+
+  .ku-table-region table.ku-stackable td {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding-block: 0.35rem;
+    text-align: right;
+  }
+
+  .ku-table-region table.ku-stackable td[data-label]::before {
+    content: attr(data-label);
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--ku-text-muted);
+    text-align: left;
+  }
 }
 
 /* Tactile custom range input styling */
@@ -140,7 +264,7 @@ input[type="range"].ku-slider::-webkit-slider-thumb {
   border-radius: 8px;
   background: var(--ku-accent-solid);
   border: 2px solid var(--ku-bg-elevated);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+  box-shadow: 0 0 14px rgba(59, 130, 246, 0.45);
   transition: transform 150ms ease, background-color 150ms ease;
 }
 
@@ -155,7 +279,7 @@ input[type="range"].ku-slider::-moz-range-thumb {
   border-radius: 8px;
   background: var(--ku-accent-solid);
   border: 2px solid var(--ku-bg-elevated);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+  box-shadow: 0 0 14px rgba(59, 130, 246, 0.45);
   transition: transform 150ms ease, background-color 150ms ease;
 }
 
