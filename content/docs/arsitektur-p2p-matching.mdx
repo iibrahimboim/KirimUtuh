@@ -1,0 +1,75 @@
+---
+title: Arsitektur P2P Matching
+description: Spesifikasi teknis mesin pencocokan Price-Time Priority (FIFO), penguncian Escrow bebas deadlock, dan penyelesaian transaksi atomik di PostgreSQL.
+---
+
+## Prinsip Eksekusi Nilai Tukar Tengah (0% Spread)
+
+Pada KirimUtuh, setiap koridor mata uang asing (`USD`, `JPY`, `SGD`, `MYR`, `EUR`, `SAR`) diperdagangkan terhadap `IDR` tanpa potongan marjin platform. Referensi nilai tukar tengah ditarik dari **Frankfurter API v2** (`/v2/rates`) dan disimpan pada tabel `exchange_rates_cache` di PostgreSQL agar tetap tersedia meskipun jaringan eksternal sedang melambat.
+
+Pengguna dapat menempatkan dua jenis pesanan pada tabel `p2p_orders`:
+
+1. **Market Swap (`MARKET`):** Menggunakan nilai tukar tengah aktual dari server saat pesanan dikirim. Klien tidak dapat memanipulasi nilai kurs karena Route Handler `/api/orders` mengambil referensi kurs langsung dari cache server.
+2. **Limit Swap (`LIMIT`):** Pengguna menentukan batas kurs target sendiri. Pesanan masuk ke antrean *Live Order Book* dan dieksekusi otomatis saat terdapat pesanan lawan yang memenuhi batas harga tersebut.
+
+## Siklus Hidup Penguncian Dana Escrow
+
+Seluruh mutasi saldo dan pencocokan pesanan berjalan di dalam prosedur tersimpan PostgreSQL `public.place_p2p_order` dalam satu transaksi **ACID** tunggal:
+
+```text
+[1. Verifikasi PIN 6 Digit]
+        |
+        v
+[2. Kunci Baris Dompet Sumber (FOR UPDATE)]
+        |
+        v
+[3. Pindahkan available_balance -> locked_escrow_balance]
+        |
+        v
+[4. Pindai Antrean Lawan (Price-Time Priority + FOR UPDATE SKIP LOCKED)]
+        |
+        +---> Belum Ada Lawan Cocok ---> Status: OPEN (Dana aman di Escrow)
+        |
+        +---> Cocok Sebagian / Penuh --> _settle_single_match()
+                                              |
+                                              +--> Rilis Escrow kedua pihak
+                                              +--> Refund selisih Limit Buyer (jika ada)
+                                              +--> Eksekusi Smart Purpose Auto-Split
+                                              +--> Terbitkan Smart e-Receipt di Ledger
+```
+
+### Perhitungan Penguncian Escrow
+
+- **Pesanan Jual Valas (`side = 'SELL'`):** Mengunci nominal valuta asing sebesar `amount` pada dompet valas pengirim.
+- **Pesanan Beli Valas (`side = 'BUY'`):** Mengunci nominal Rupiah sebesar `CEIL(amount * exchange_rate)` pada dompet `IDR` pencari valas. Apabila pesanan `LIMIT` pencari valas tereksekusi pada kurs tengah yang lebih hemat daripada batas kurs maksimumnya, selisih sisa Escrow otomatis dikembalikan (`ESCROW_RELEASE`) ke `available_balance` saat pesanan berstatus `FILLED`.
+
+## Algoritma Price-Time Priority (FIFO) dan Partial Fill
+
+Mesin pencocokan mendukung pemenuhan penuh (*Full Match*) maupun pemenuhan bertahap (*Partial Fill*). Satu pesanan jual berukuran besar (contoh: `1.000 USD`) dapat langsung dipenuhi oleh gabungan beberapa pesanan beli yang lebih kecil (contoh: `400 USD` milik Pelajar A dan `600 USD` milik UMKM B) dalam satu eksekusi.
+
+Indeks parsial PostgreSQL mempercepat pemindaian antrean aktif:
+
+```sql
+CREATE INDEX idx_p2p_orders_book_buy
+  ON public.p2p_orders(base_currency, exchange_rate DESC, created_at ASC)
+  WHERE status IN ('OPEN', 'PARTIAL') AND side = 'BUY';
+
+CREATE INDEX idx_p2p_orders_book_sell
+  ON public.p2p_orders(base_currency, exchange_rate ASC, created_at ASC)
+  WHERE status IN ('OPEN', 'PARTIAL') AND side = 'SELL';
+```
+
+## Pencegahan Race Condition dan Deadlock
+
+Aplikasi finansial dengan konkurensi tinggi rentan terhadap dua risiko: dua pengguna merebut likuiditas antrean yang sama secara bersamaan, atau dua transaksi saling mengunci dompet secara silang (*deadlock*). KirimUtuh mencegah keduanya di level mesin basis data:
+
+1. **`FOR UPDATE SKIP LOCKED` pada Antrean Lawan:** Ketika dua pesanan masuk pada milidetik yang sama untuk mengambil antrean lawan yang sama, transaksi pertama mengunci baris antrean tersebut dan transaksi kedua melewati baris yang sedang dikunci tanpa memicu tabrakan saldo.
+2. **Urutan Kunci Kanonis (*Canonical Lock Ordering*):** Sebelum memperbarui saldo pada `_settle_single_match`, seluruh baris pesanan dikunci berdasarkan `ORDER BY id ASC` dan seluruh dompet yang terlibat (penjual, pembeli, serta penerima manfaat Auto-Split) dikunci berdasarkan `ORDER BY user_id ASC, currency_code ASC`. Urutan deterministik ini menghilangkan kondisi tunggu melingkar sehingga *deadlock* tidak dapat terjadi.
+
+## Verifikasi Integritas Matematis Buku Besar
+
+Setiap saat, fungsi diagnostik `public.verify_ledger_integrity()` memeriksa tiga invarian utama secara *real-time*:
+
+- Tidak ada satu pun dompet dengan `available_balance < 0` atau `locked_escrow_balance < 0`.
+- Untuk setiap mata uang, total `SUM(wallets.locked_escrow_balance)` wajib sama persis dengan `SUM(p2p_orders.remaining_escrow_amount)` pada seluruh pesanan berstatus `OPEN` dan `PARTIAL`.
+- Setiap transaksi yang menggunakan Auto-Split memiliki total alokasi `SUM(split_distributions.allocated_idr_amount)` yang sama persis dengan `settled_idr_amount`.

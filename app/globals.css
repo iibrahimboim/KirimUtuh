@@ -1,0 +1,175 @@
+@import "tailwindcss";
+@import "fumadocs-ui/css/emerald.css";
+@import "fumadocs-ui/css/preset.css";
+
+@theme inline {
+  --font-sans: 'Plus Jakarta Sans Variable', 'Plus Jakarta Sans', ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+/* ============================================================================
+   KirimUtuh Design Tokens (WCAG AA Verified in Both Light & Dark Obsidian Modes)
+   ============================================================================ */
+:root {
+  --ku-bg: #f6f8fb;
+  --ku-bg-elevated: #ffffff;
+  --ku-bg-subtle: #edf2f7;
+  --ku-border: rgba(15, 23, 42, 0.11);
+  --ku-border-strong: rgba(4, 120, 87, 0.32);
+  --ku-text-primary: #0b1220;
+  --ku-text-secondary: #334155;
+  --ku-text-muted: #475569;
+  --ku-accent-solid: #047857;
+  --ku-accent-solid-hover: #065f46;
+  --ku-accent-on-solid: #ffffff;
+  --ku-accent-text: #047857;
+  --ku-accent-soft: rgba(4, 120, 87, 0.1);
+  --ku-cyan-text: #0e7490;
+  --ku-cyan-soft: rgba(14, 116, 144, 0.1);
+  --ku-danger-text: #b91c1c;
+  --ku-danger-soft: rgba(185, 28, 28, 0.09);
+  --ku-glass-bg: rgba(255, 255, 255, 0.78);
+  --ku-glass-border: rgba(15, 23, 42, 0.1);
+  --ku-glass-shadow: 0 12px 32px -12px rgba(15, 23, 42, 0.12);
+}
+
+.dark {
+  --ku-bg: #07090e;
+  --ku-bg-elevated: #0d121b;
+  --ku-bg-subtle: #121926;
+  --ku-border: rgba(255, 255, 255, 0.08);
+  --ku-border-strong: rgba(52, 211, 153, 0.34);
+  --ku-text-primary: #f3f6fa;
+  --ku-text-secondary: #c0ccdc;
+  --ku-text-muted: #94a3b8;
+  --ku-accent-solid: #10b981;
+  --ku-accent-solid-hover: #34d399;
+  --ku-accent-on-solid: #04130e;
+  --ku-accent-text: #34d399;
+  --ku-accent-soft: rgba(16, 185, 129, 0.14);
+  --ku-cyan-text: #22d3ee;
+  --ku-cyan-soft: rgba(34, 211, 238, 0.13);
+  --ku-danger-text: #fca5a5;
+  --ku-danger-soft: rgba(239, 68, 68, 0.14);
+  --ku-glass-bg: rgba(255, 255, 255, 0.025);
+  --ku-glass-border: rgba(255, 255, 255, 0.07);
+  --ku-glass-shadow: 0 18px 44px -16px rgba(0, 0, 0, 0.65);
+
+  /* Align Fumadocs dark background with KirimUtuh Deep Obsidian */
+  --color-fd-background: #07090e;
+  --color-fd-card: #0d121b;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    background-color: var(--ku-bg);
+    color: var(--ku-text-primary);
+  }
+
+  body {
+    background-color: var(--ku-bg);
+    color: var(--ku-text-primary);
+    overflow-x: clip;
+  }
+
+  /* R-39: Explicit pointer & disabled affordances on all interactive controls */
+  a[href],
+  button:not(:disabled),
+  summary,
+  select:not(:disabled),
+  label[for],
+  input[type="range"]:not(:disabled),
+  input[type="checkbox"]:not(:disabled),
+  input[type="radio"]:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  [role="tab"]:not([aria-disabled="true"]),
+  [role="switch"]:not([aria-disabled="true"]) {
+    cursor: pointer;
+  }
+
+  button:disabled,
+  select:disabled,
+  input:disabled,
+  [aria-disabled="true"] {
+    cursor: not-allowed;
+  }
+
+  /* R-32: High-contrast keyboard focus ring */
+  a:focus-visible,
+  button:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  summary:focus-visible,
+  [tabindex]:focus-visible {
+    outline: 2px solid var(--ku-accent-text);
+    outline-offset: 2px;
+  }
+}
+
+/* R-10 Dose-capped glassmorphism utility (used on max 2 focal elements: Navbar & 3D HUD) */
+.liquid-glass {
+  background: var(--ku-glass-bg);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid var(--ku-glass-border);
+  box-shadow: var(--ku-glass-shadow);
+}
+
+/* Solid layered surface for Bento cards & data tables (zero backdrop-blur stack) */
+.obsidian-surface {
+  background-color: var(--ku-bg-elevated);
+  border: 1px solid var(--ku-border);
+}
+
+/* Tactile custom range input styling */
+input[type="range"].ku-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 8px;
+  border-radius: 9999px;
+  background: var(--ku-bg-subtle);
+  border: 1px solid var(--ku-border);
+}
+
+input[type="range"].ku-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 8px;
+  background: var(--ku-accent-solid);
+  border: 2px solid var(--ku-bg-elevated);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+  transition: transform 150ms ease, background-color 150ms ease;
+}
+
+input[type="range"].ku-slider::-webkit-slider-thumb:hover {
+  transform: scale(1.08);
+  background: var(--ku-accent-solid-hover);
+}
+
+input[type="range"].ku-slider::-moz-range-thumb {
+  width: 24px;
+  height: 24px;
+  border-radius: 8px;
+  background: var(--ku-accent-solid);
+  border: 2px solid var(--ku-bg-elevated);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+  transition: transform 150ms ease, background-color 150ms ease;
+}
+
+/* R-39: Stop non-essential animations when user prefers reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

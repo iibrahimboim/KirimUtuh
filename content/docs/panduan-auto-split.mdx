@@ -1,0 +1,84 @@
+---
+title: Panduan Auto-Split
+description: Cara mengonfigurasi Smart Purpose Auto-Split agar dana Rupiah hasil konversi otomatis terbagi presisi ke rekening tujuan keluarga.
+---
+
+## Konsep Smart Purpose Auto-Split
+
+**Smart Purpose Auto-Split** adalah modul distribusi dana otomatis pada KirimUtuh yang memecah hasil konversi Rupiah langsung saat pencocokan P2P selesai (*atomic settlement*). Pengirim tidak perlu melakukan transfer manual berulang ke beberapa rekening keluarga di Indonesia dan dana kiriman tidak tercampur di satu rekening konsumsi.
+
+Skema alokasi standar yang direkomendasikan untuk ketahanan finansial keluarga penerima meliputi tiga pos utama:
+
+| Kategori Pos | Kode Sistem | Rekomendasi Alokasi | Tujuan Penggunaan |
+| :--- | :--- | :--- | :--- |
+| **Kebutuhan Pokok** | `ESSENTIAL_LIVING` | `50%` | Belanja pangan bulanan, tagihan listrik/air, dan kebutuhan rumah tangga utama |
+| **Tabungan Pendidikan** | `EDUCATION` | `30%` | Biaya sekolah anak, buku, kursus keterampilan, dan dana kuliah jangka menengah |
+| **Modal Usaha Desa** | `BUSINESS_CAPITAL` | `20%` | Tabungan produktif keluarga, modal warung/pertanian, atau cadangan aset |
+
+Selain tiga kategori di atas, pengguna juga dapat memilih kategori `EMERGENCY` (Dana Darurat), `HEALTHCARE` (Kesehatan), atau `CUSTOM` hingga maksimal 6 pos rekening aktif.
+
+## Aturan Validasi dan Keamanan PIN 6 Digit
+
+Perubahan konfigurasi rekening keluarga dilindungi oleh prosedur `public.save_split_rules(p_pin, p_rules)` dengan aturan ketat:
+
+1. **Wajib Otorisasi PIN 6 Digit:** Setiap penyimpanan atau perubahan rekening tujuan memerlukan verifikasi PIN transaksi. Percobaan PIN yang salah tercatat secara permanen pada `users.failed_pin_attempts` dan `security_audit_logs`. Setelah 5 kali salah berturut-turut, akses otorisasi dikunci selama 15 menit.
+2. **Validasi Total 100.00%:** Jumlah `percentage_share` dari seluruh pos aktif wajib bernilai tepat `100.00%`. Jika total kurang atau lebih dari `100%`, basis data menolak perubahan sebelum aturan diterapkan.
+3. **Pelestarian Saldo Akumulasi:** Saat pengguna menyesuaikan persentase pada nomor rekening dan kategori yang sama, nilai akumulasi historis `allocated_balance_idr` pada pos tersebut tetap dipertahankan.
+
+## Penanganan Presisi Pembulatan Satu Rupiah
+
+Dalam perhitungan mata uang Rupiah bulat, perkalian nilai tukar desimal atau pembagian persentase ganjil (misalnya `33.34% / 33.33% / 33.33%`) dapat memunculkan sisa pecahan 1 hingga 2 Rupiah. Agar tidak pernah terjadi selisih antara dana yang dilepas dari Escrow pembeli dan dana yang diterima keluarga penjual, mesin penyelesaian menerapkan algoritma berikut:
+
+1. Setiap pos ke-`i` dihitung menggunakan pembulatan bawah (`FLOOR`):
+
+```sql
+allocated_idr[i] = FLOOR(settled_idr_amount * percentage_share[i] / 100.0)
+```
+
+2. Selisih sisa pembulatan dihitung secara eksak:
+
+```sql
+dust_idr = settled_idr_amount - SUM(allocated_idr)
+```
+
+3. Apabila `dust_idr > 0`, nilai tersebut ditambahkan ke pos prioritas pertama (`sort_order = 1`, umumnya Kebutuhan Pokok).
+
+Dengan mekanisme ini, total Rupiah yang masuk ke seluruh pos keluarga selalu **100% identik** hingga satuan Rupiah terakhir terhadap nilai penyelesaian transaksi.
+
+## Contoh Payload Konfigurasi API (`PUT /api/splits`)
+
+```json
+{
+  "pin": "123456",
+  "rules": [
+    {
+      "category": "ESSENTIAL_LIVING",
+      "title": "Kebutuhan Pokok Keluarga",
+      "recipient_name": "Ibu Siti Aminah",
+      "bank_or_ewallet_name": "BRI",
+      "account_number": "034101008942501",
+      "percentage_share": 50
+    },
+    {
+      "category": "EDUCATION",
+      "title": "Tabungan Pendidikan Anak",
+      "recipient_name": "Raka Santoso",
+      "bank_or_ewallet_name": "Bank Mandiri",
+      "account_number": "1330019283746",
+      "percentage_share": 30
+    },
+    {
+      "category": "BUSINESS_CAPITAL",
+      "title": "Modal Usaha Desa",
+      "recipient_name": "Koperasi Tani Makmur",
+      "bank_or_ewallet_name": "BCA",
+      "account_number": "8720394812",
+      "percentage_share": 20
+    }
+  ]
+}
+```
+
+## Smart e-Receipt (Bukti Distribusi Digital)
+
+Setiap kali pencocokan P2P selesai, sistem menerbitkan nomor resi unik berformat `KU-YYYYMMDD-XXXXXXXX` dan menyimpan rekaman distribusi permanen pada `transactions_ledger.auto_split_breakdown` serta tabel `split_distributions`. Bukti transaksi ini dapat diakses oleh pengirim maupun akun keluarga penerima yang tertaut (`beneficiary_user_id`) melalui endpoint `/api/receipts/[receiptNumber]`.

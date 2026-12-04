@@ -1,0 +1,45 @@
+---
+title: Pengenalan KirimUtuh
+description: Platform remitansi Peer-to-Peer berbasis nilai tukar tengah 0% spread dengan distribusi otomatis rekening keluarga.
+---
+
+## Latar Belakang Masalah
+
+Pengiriman uang lintas negara oleh Pekerja Migran Indonesia (PMI) maupun pekerja lepas global masih menghadapi potongan biaya berlapis pada jalur perbankan konvensional. Berdasarkan metodologi *World Bank Remittance Prices Worldwide*, pengirim rata-rata kehilangan sekitar 5% hingga 8% nilai kiriman akibat dua komponen utama:
+
+1. **Selisih nilai tukar (FX spread markup):** sekitar 4.5% di bawah nilai tukar tengah pasar.
+2. **Biaya koresponden dan administrasi internasional:** sekitar 1.5% dari nilai kiriman.
+
+Pada saat bersamaan, pelajar Indonesia di luar negeri, jamaah Umrah/Haji, dan pelaku UMKM impor membutuhkan valuta asing domestik dan harus membeli valas dengan selisih kurs tinggi dari perantara yang sama. Di sisi penerima, dana kiriman yang masuk utuh ke satu rekening tunggal sering habis untuk konsumsi harian tanpa pemisahan pos pendidikan maupun modal produktif keluarga.
+
+## Solusi Arsitektur KirimUtuh
+
+KirimUtuh mempertemukan pemilik valuta asing dan pencari valuta asing domestik secara langsung melalui mesin pencocokan **Peer-to-Peer (P2P) pada nilai tukar tengah (0% spread)** serta mendistribusikan hasil konversi Rupiah secara otomatis ke pos rekening keluarga.
+
+| Pilar Sistem | Mekanisme Teknis | Manfaat Utama |
+| :--- | :--- | :--- |
+| **Mid-Market Kurs** | Integrasi Frankfurter API v2 dengan cache PostgreSQL | Nilai tukar transparan untuk koridor `USD`, `JPY`, `SGD`, `MYR`, `EUR`, dan `SAR` ke `IDR` |
+| **Escrow Ledger Atomik** | Penguncian baris `SELECT ... FOR UPDATE` pada PostgreSQL 17 | Mencegah pengeluaran ganda (*double-spending*) dan menjamin keutuhan dana selama antrean |
+| **Smart Purpose Auto-Split** | Pembagian proporsional simultan saat *settlement* | Dana langsung terbagi ke pos Kebutuhan Pokok, Pendidikan, dan Modal Usaha tanpa sisa pembulatan |
+| **PIN Guard 6 Digit** | Hash kriptografis terisolasi di tabel `user_pin_secrets` | Proteksi otorisasi sebelum penempatan order maupun perubahan rekening keluarga |
+
+## Empat Peran Ekosistem
+
+- **Pengirim Valas (`sender`):** PMI dan pekerja lepas global yang menukar saldo valuta asing ke Rupiah pada nilai tukar tengah sekaligus menyalurkan hasil konversi ke rekening keluarga.
+- **Pencari Valas Domestik (`seeker`):** Pelajar luar negeri, pelaku perjalanan ibadah, dan UMKM impor yang memperoleh valuta asing menggunakan likuiditas Rupiah tanpa biaya selisih kurs ganda.
+- **Keluarga Penerima (`beneficiary`):** Anggota keluarga di Indonesia yang menerima alokasi Rupiah terstruktur sesuai persentase pos anggaran.
+- **Administrator Platform (`admin`):** Pengelola operasional yang memantau integritas buku besar melalui fungsi `verify_ledger_integrity()` dan catatan keamanan `security_audit_logs`.
+
+## Koridor Mata Uang yang Didukung
+
+Sistem mendukung dompet digital multi-mata uang (`Virtual Multi-Currency Wallet`) untuk tujuh kode mata uang:
+
+- `IDR` (Indonesian Rupiah, mata uang penyelesaian domestik)
+- `USD` (United States Dollar)
+- `JPY` (Japanese Yen)
+- `SGD` (Singapore Dollar)
+- `MYR` (Malaysian Ringgit)
+- `EUR` (Euro)
+- `SAR` (Saudi Riyal, koridor PMI Timur Tengah dan perjalanan Umrah/Haji)
+
+Lanjutkan ke bab [Arsitektur P2P Matching](/docs/arsitektur-p2p-matching) untuk mempelajari cara kerja penguncian Escrow dan pencocokan pesanan *Price-Time Priority*.

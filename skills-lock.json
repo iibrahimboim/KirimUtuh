@@ -1,0 +1,19 @@
+{
+  "skills": {
+    "apple-bento-grid": {
+      "commit": "399a3fa184cd77f481b5ab0ae54ddb3f72708ff7",
+      "computedHash": "ddc46d9aa4819e8e7581bc7acd41fbcd68954222e1dcffd62f6038068adbdd0f",
+      "skillPath": "SKILL.md",
+      "source": "hubeiqiao/apple-bento-grid",
+      "sourceType": "github"
+    },
+    "liquid-glass": {
+      "commit": "98ed97bd99def529493fd37177228810f6422f6d",
+      "computedHash": "3f072d77fc9a6f266e8324c8dd736b39a80917d06211de489457286358721919",
+      "skillPath": "SKILL.md",
+      "source": "deepika-builds/liquid-glass",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}
