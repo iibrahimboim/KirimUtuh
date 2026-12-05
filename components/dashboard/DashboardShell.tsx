@@ -5,13 +5,20 @@ import { AutoSplitPanel } from '@/components/dashboard/AutoSplitPanel';
 import { LedgerReceiptsPanel } from '@/components/dashboard/LedgerReceiptsPanel';
 import { NativeModalDialog } from '@/components/dashboard/NativeModalDialog';
 import { OverviewPanel } from '@/components/dashboard/OverviewPanel';
+import { ProfilePanel } from '@/components/dashboard/ProfilePanel';
 import { SwapTerminalPanel } from '@/components/dashboard/SwapTerminalPanel';
 import { WalletsPanel } from '@/components/dashboard/WalletsPanel';
 import type {
   DashboardBootstrapState,
   DashboardView,
 } from '@/components/dashboard/types';
-import { FX_CURRENCY_CODES, type CurrencyCode, type FxCurrencyCode, type SmartEReceipt } from '@/lib/types/domain';
+import {
+  FX_CURRENCY_CODES,
+  type CurrencyCode,
+  type FxCurrencyCode,
+  type SmartEReceipt,
+  type UserRole,
+} from '@/lib/types/domain';
 import { useTheme } from 'next-themes';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -27,7 +34,8 @@ const NAV_ITEMS: Array<{ id: DashboardView; label: string; iconPath: string }> =
   {
     id: 'overview',
     label: 'Insights',
-    iconPath: 'M13 2L3 14h8l-1 8 10-12h-8l1-8z',
+    iconPath:
+      'M4 4h6v6H4V4zm10 0h6v6h-6V4zM4 14h6v6H4v-6zm10 0h6v6h-6v-6z',
   },
   {
     id: 'swap',
@@ -49,7 +57,20 @@ const NAV_ITEMS: Array<{ id: DashboardView; label: string; iconPath: string }> =
     label: 'Buku Besar',
     iconPath: 'M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2M9 5a2 2 0 0 0 2 2h2a2 2 0 0 0 2-2M9 5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2m-6 7h6m-6 4h4',
   },
+  {
+    id: 'profile',
+    label: 'Profil Saya',
+    iconPath:
+      'M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z',
+  },
 ];
+
+const ROLE_BADGE_MAP: Record<UserRole, string> = {
+  sender: 'Pengirim Valas',
+  seeker: 'Pencari Valas',
+  beneficiary: 'Keluarga Penerima',
+  admin: 'Administrator',
+};
 
 const DEMO_PERSONAS = [
   { id: 'sender', name: 'Budi Santoso', roleLabel: 'Pengirim Valas (PMI / Freelancer)', email: 'sender@kirimutuh.id' },
@@ -69,6 +90,7 @@ export function DashboardShell({
   const { resolvedTheme, setTheme } = useTheme();
 
   const [mounted, setMounted] = useState(false);
+  const [formattedDateLabel, setFormattedDateLabel] = useState('SESI AKTIF');
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
 
@@ -85,23 +107,30 @@ export function DashboardShell({
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [accountModalOpen, setAccountModalOpen] = useState(false);
-  const [pinModalOpen, setPinModalOpen] = useState(false);
   const [receiptModalOpen, setReceiptModalOpen] = useState(false);
   const [activeReceipt, setActiveReceipt] = useState<SmartEReceipt | null>(null);
   const [loadingReceipt, setLoadingReceipt] = useState(false);
   const [receiptError, setReceiptError] = useState<string | null>(null);
 
-  // Custom login & PIN forms
+  // Persona switcher & logout states
   const [switchingPersona, setSwitchingPersona] = useState<string | null>(null);
-  const [loginEmail, setLoginEmail] = useState('');
-  const [loginPassword, setLoginPassword] = useState('');
   const [authFeedback, setAuthFeedback] = useState<string | null>(null);
-  const [currentPinInput, setCurrentPinInput] = useState('123456');
-  const [newPinInput, setNewPinInput] = useState('');
-  const [pinFeedback, setPinFeedback] = useState<{ ok: boolean; text: string } | null>(null);
+  const [loggingOut, setLoggingOut] = useState(false);
 
   useEffect(() => {
     setMounted(true);
+    try {
+      const label = new Intl.DateTimeFormat('id-ID', {
+        weekday: 'long',
+        day: 'numeric',
+        month: 'long',
+      })
+        .format(new Date())
+        .toUpperCase();
+      setFormattedDateLabel(label);
+    } catch {
+      setFormattedDateLabel('SESI TERVERIFIKASI');
+    }
   }, []);
 
   // Global Ctrl+K / Cmd+K shortcut for Quick Search Dialog
@@ -162,6 +191,11 @@ export function DashboardShell({
           fetch('/api/rates'),
         ]);
 
+      if (meRes.status === 401) {
+        window.location.assign('/login?next=%2Fdashboard');
+        return;
+      }
+
       const [meJson, walletsJson, ordersJson, splitsJson, ledgerJson, healthJson, ratesJson] =
         await Promise.all([
           meRes.json(),
@@ -176,6 +210,9 @@ export function DashboardShell({
       setState((prev) => ({
         ...prev,
         user: meJson.ok ? meJson.user : prev.user,
+        securityLogs: meJson.ok && Array.isArray(meJson.security_logs)
+          ? meJson.security_logs
+          : prev.securityLogs,
         quotes: ratesJson.ok ? ratesJson.quotes : prev.quotes,
         wallets: walletsJson.ok ? walletsJson.wallets : prev.wallets,
         walletSummary: walletsJson.ok ? walletsJson.summary : prev.walletSummary,
@@ -199,28 +236,14 @@ export function DashboardShell({
     [bookFilter]
   );
 
-  // Auto-bootstrap demo session on first arrival if unauthenticated so /dashboard is immediately live
-  useEffect(() => {
-    if (state.user) return;
-    let active = true;
-    (async () => {
-      try {
-        const res = await fetch('/api/auth/demo-login', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ persona: 'sender' }),
-        });
-        if (res.ok && active) {
-          await reloadAllUserData('ALL');
-        }
-      } catch {
-        // Keep public market snapshot if demo login is disabled
-      }
-    })();
-    return () => {
-      active = false;
-    };
-  }, [state.user, reloadAllUserData]);
+  const handleLogout = useCallback(async () => {
+    setLoggingOut(true);
+    try {
+      await fetch('/api/auth/logout', { method: 'POST' });
+    } finally {
+      window.location.assign('/login');
+    }
+  }, []);
 
   const handleChangeBookFilter = async (nextFilter: 'ALL' | FxCurrencyCode) => {
     setBookFilter(nextFilter);
@@ -288,66 +311,24 @@ export function DashboardShell({
     }
   };
 
-  const handleCustomLogin = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setAuthFeedback(null);
-    try {
-      const res = await fetch('/api/auth/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: loginEmail, password: loginPassword }),
-      });
-      const data = await res.json();
-      if (!res.ok || !data.ok) {
-        setAuthFeedback(data.message ?? 'Login gagal.');
-        return;
-      }
-      await reloadAllUserData(bookFilter);
-      setAccountModalOpen(false);
-    } catch {
-      setAuthFeedback('Gagal terhubung ke server login.');
-    }
-  };
-
-  const handleChangePin = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setPinFeedback(null);
-    try {
-      const res = await fetch('/api/auth/pin', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          currentPin: state.user?.has_pin ? currentPinInput : undefined,
-          newPin: newPinInput,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok || !data.ok) {
-        setPinFeedback({ ok: false, text: data.message ?? 'Gagal memperbarui PIN.' });
-        return;
-      }
-      setPinFeedback({ ok: true, text: 'PIN Keamanan 6 digit berhasil diperbarui.' });
-      setCurrentPinInput(newPinInput);
-      setNewPinInput('');
-      await reloadAllUserData(bookFilter);
-    } catch {
-      setPinFeedback({ ok: false, text: 'Tidak dapat menghubungi server PIN.' });
-    }
-  };
-
   const isDark = !mounted || resolvedTheme !== 'light';
-  const userInitials = (state.user?.full_name ?? 'KU')
+  const fullName = state.user?.full_name ?? 'Pengguna';
+  const firstName = fullName.trim().split(/\s+/)[0] || 'Pengguna';
+  const userInitials = fullName
     .split(' ')
+    .filter(Boolean)
     .map((part) => part[0])
     .slice(0, 2)
     .join('')
-    .toUpperCase();
+    .toUpperCase() || 'KU';
+  const roleLabel = state.user?.role ? ROLE_BADGE_MAP[state.user.role] : 'Pengirim Valas';
 
-  const renderSidebarLinks = (compact: boolean) => (
-    <div className="flex h-full flex-col justify-between">
-      <div>
-        <div className="flex items-center justify-between gap-2 px-2 pb-5">
-          <Link href="/" className="inline-flex min-h-[44px] items-center">
+  const renderNeoBankSidebar = (compact: boolean) => (
+    <div className="flex h-full flex-col justify-between gap-3.5">
+      <div className="space-y-3.5">
+        {/* 1. Brand Logo + Collapse Button */}
+        <div className="flex items-center justify-between gap-2 px-1">
+          <Link href="/" className="inline-flex min-h-[44px] items-center rounded-lg px-1">
             <KirimUtuhMark compact={compact} />
           </Link>
 
@@ -355,7 +336,7 @@ export function DashboardShell({
             type="button"
             onClick={() => setSidebarCollapsed((prev) => !prev)}
             aria-label={compact ? 'Perluas bilah sisi' : 'Ciutkan bilah sisi'}
-            className="hidden min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-[var(--ku-text-muted)] hover:bg-[var(--ku-bg-subtle)] hover:text-[var(--ku-text-primary)] lg:inline-flex"
+            className="hidden min-h-[44px] min-w-[44px] items-center justify-center rounded-xl text-[var(--ku-text-muted)] transition-colors hover:bg-[var(--ku-bg-subtle)] hover:text-[var(--ku-text-primary)] lg:inline-flex"
           >
             <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
               {compact ? (
@@ -367,7 +348,128 @@ export function DashboardShell({
           </button>
         </div>
 
-        <nav aria-label="Menu aplikasi KirimUtuh" className="space-y-1">
+        {/* 2. Personal Greeting & Moon/Sun Theme Card (NeuroBank Reference Layout) */}
+        {compact ? (
+          <div className="flex flex-col items-center gap-2">
+            <button
+              type="button"
+              onClick={() => handleNavigateView('profile')}
+              aria-label={`Buka profil ${fullName}`}
+              title={`Profil ${fullName}`}
+              className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-[var(--ku-border-strong)] font-mono text-xs font-bold text-white"
+              style={{
+                background: 'linear-gradient(135deg, #2563eb 0%, #4f46e5 100%)',
+              }}
+            >
+              {userInitials}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setTheme(isDark ? 'light' : 'dark')}
+              aria-label={isDark ? 'Ubah ke tema terang' : 'Ubah ke tema gelap'}
+              title={isDark ? 'Tema Terang' : 'Tema Gelap'}
+              className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-[var(--ku-border)] bg-[var(--ku-bg-subtle)] text-[var(--ku-text-secondary)] hover:text-[var(--ku-text-primary)]"
+            >
+              {isDark ? (
+                <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                  <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              ) : (
+                <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                  <circle cx="12" cy="12" r="4" />
+                  <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" strokeLinecap="round" />
+                </svg>
+              )}
+            </button>
+          </div>
+        ) : (
+          <div className="ku-liquid-card p-3.5">
+            <div className="flex items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => handleNavigateView('profile')}
+                aria-label={`Buka halaman Profil Saya untuk ${fullName}`}
+                className="relative inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-[var(--ku-border-strong)] font-mono text-xs font-bold text-white shadow-sm transition-transform hover:scale-[1.03]"
+                style={{
+                  background: 'linear-gradient(135deg, #2563eb 0%, #4f46e5 100%)',
+                }}
+              >
+                <span>{userInitials}</span>
+                <span
+                  aria-hidden="true"
+                  className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-[var(--ku-bg-elevated)] bg-[#22d3ee]"
+                />
+              </button>
+
+              {/* Segmented Moon / Sun Theme Capsule (44px accessible touch height) */}
+              <button
+                type="button"
+                role="switch"
+                aria-checked={isDark}
+                onClick={() => setTheme(isDark ? 'light' : 'dark')}
+                aria-label={isDark ? 'Tema gelap aktif, klik untuk tema terang' : 'Tema terang aktif, klik untuk tema gelap'}
+                className="inline-flex min-h-[44px] items-center gap-1 rounded-full border border-[var(--ku-border)] bg-[var(--ku-bg-subtle)]/90 px-1.5"
+              >
+                <span
+                  aria-hidden="true"
+                  className={`inline-flex h-7 w-7 items-center justify-center rounded-full transition-colors ${
+                    isDark
+                      ? 'bg-[var(--ku-accent-solid)] text-white shadow-sm'
+                      : 'text-[var(--ku-text-muted)]'
+                  }`}
+                >
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                    <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" strokeLinecap="round" strokeLinejoin="round" />
+                  </svg>
+                </span>
+                <span
+                  aria-hidden="true"
+                  className={`inline-flex h-7 w-7 items-center justify-center rounded-full transition-colors ${
+                    !isDark
+                      ? 'bg-[var(--ku-accent-solid)] text-white shadow-sm'
+                      : 'text-[var(--ku-text-muted)]'
+                  }`}
+                >
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                    <circle cx="12" cy="12" r="4" />
+                    <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" strokeLinecap="round" />
+                  </svg>
+                </span>
+              </button>
+            </div>
+
+            <p className="mt-3 font-mono text-[10px] font-semibold tracking-wider text-[var(--ku-text-muted)]">
+              {formattedDateLabel}
+            </p>
+
+            <p className="mt-0.5 text-base font-bold leading-snug tracking-tight text-[var(--ku-text-primary)]">
+              Selamat datang,
+              <span className="block truncate text-[var(--ku-accent-text)]">
+                {firstName}!
+              </span>
+            </p>
+
+            <button
+              type="button"
+              onClick={() => handleNavigateView('profile')}
+              className="mt-3 flex min-h-[44px] w-full items-center justify-between rounded-xl border border-[var(--ku-border)] bg-[var(--ku-bg-subtle)]/75 px-3 text-left text-xs transition-colors hover:border-[var(--ku-border-strong)]"
+            >
+              <span className="truncate font-semibold text-[var(--ku-text-secondary)]">
+                {roleLabel}
+              </span>
+              <span className="shrink-0 font-mono text-[11px] font-bold text-[var(--ku-accent-text)]">
+                Profil
+              </span>
+            </button>
+          </div>
+        )}
+
+        {/* 3. Vertical Navigation Menu Card */}
+        <nav
+          aria-label="Menu aplikasi KirimUtuh"
+          className={compact ? 'space-y-1' : 'ku-liquid-card space-y-1 p-2'}
+        >
           {NAV_ITEMS.map((item) => {
             const active = activeView === item.id;
             return (
@@ -380,7 +482,7 @@ export function DashboardShell({
                 className={`flex min-h-[44px] w-full items-center gap-3 rounded-xl px-3 text-sm font-medium transition-colors ${
                   active
                     ? 'border border-[var(--ku-border-strong)] bg-[var(--ku-accent-soft)] font-semibold text-[var(--ku-text-primary)] shadow-sm'
-                    : 'text-[var(--ku-text-secondary)] hover:bg-[var(--ku-bg-subtle)]/60 hover:text-[var(--ku-text-primary)]'
+                    : 'text-[var(--ku-text-secondary)] hover:bg-[var(--ku-bg-subtle)]/65 hover:text-[var(--ku-text-primary)]'
                 }`}
               >
                 <svg
@@ -401,38 +503,83 @@ export function DashboardShell({
               </button>
             );
           })}
+
+          <div className="my-1 border-t border-[var(--ku-border)]" />
+
+          <Link
+            href="/docs"
+            title={compact ? 'Dokumentasi Sistem' : undefined}
+            className="flex min-h-[44px] w-full items-center gap-3 rounded-xl px-3 text-xs font-medium text-[var(--ku-text-secondary)] transition-colors hover:bg-[var(--ku-bg-subtle)]/65 hover:text-[var(--ku-text-primary)]"
+          >
+            <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9">
+              <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" strokeLinecap="round" />
+              <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" strokeLinejoin="round" />
+            </svg>
+            {!compact && <span>Dokumentasi</span>}
+          </Link>
         </nav>
       </div>
 
-      {/* Bottom Utility Links Matching Reference Sidebar Footer */}
-      <div className="space-y-1 border-t border-[var(--ku-border)] pt-4">
+      {/* 4. Bottom Security / Escrow Guard Card + Logout */}
+      <div className="space-y-2">
+        {compact ? (
+          <button
+            type="button"
+            onClick={() => handleNavigateView(state.user?.has_pin ? 'swap' : 'profile')}
+            aria-label={state.user?.has_pin ? 'Escrow dan PIN Guard aktif' : 'Aktifkan PIN transaksi 6 digit'}
+            title={state.user?.has_pin ? 'Escrow & PIN Aktif' : 'Aktifkan PIN 6 Digit'}
+            className="flex min-h-[44px] w-full items-center justify-center rounded-xl text-white shadow-sm"
+            style={{
+              background: 'linear-gradient(135deg, #1d4ed8 0%, #3730a3 100%)',
+            }}
+          >
+            <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" strokeLinejoin="round" />
+            </svg>
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={() => handleNavigateView(state.user?.has_pin ? 'swap' : 'profile')}
+            className="flex min-h-[64px] w-full items-center gap-3 rounded-2xl border border-[#60a5fa]/35 p-3.5 text-left text-white shadow-md transition-transform hover:brightness-110 active:scale-[0.99]"
+            style={{
+              background: 'linear-gradient(135deg, #1d4ed8 0%, #3730a3 100%)',
+            }}
+          >
+            <span
+              aria-hidden="true"
+              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/15"
+            >
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" strokeLinejoin="round" />
+                <path d="M9 12l2 2 4-4" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            </span>
+            <span className="min-w-0">
+              <strong className="block truncate text-xs font-bold">
+                {state.user?.has_pin ? 'Escrow & PIN Aktif' : 'Aktifkan PIN 6 Digit'}
+              </strong>
+              <span className="block truncate text-[11px] text-white/85">
+                {state.user?.has_pin
+                  ? 'Siap swap 0% spread sekarang'
+                  : 'Kunci wajib sebelum transaksi'}
+              </span>
+            </span>
+          </button>
+        )}
+
         <button
           type="button"
-          onClick={() => {
-            setMobileDrawerOpen(false);
-            setPinModalOpen(true);
-          }}
-          title={compact ? 'PIN Keamanan' : undefined}
-          className="flex min-h-[44px] w-full items-center gap-3 rounded-xl px-3 text-xs font-medium text-[var(--ku-text-secondary)] hover:bg-[var(--ku-bg-subtle)] hover:text-[var(--ku-text-primary)]"
+          disabled={loggingOut}
+          onClick={handleLogout}
+          title={compact ? 'Keluar Akun' : undefined}
+          className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-[var(--ku-border)] bg-[var(--ku-bg-subtle)]/70 px-3 text-xs font-semibold text-[var(--ku-text-secondary)] transition-colors hover:border-[var(--ku-danger-text)]/40 hover:bg-[var(--ku-danger-soft)] hover:text-[var(--ku-danger-text)] disabled:opacity-60"
         >
-          <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9">
-            <rect x="3" y="11" width="18" height="11" rx="2" />
-            <path d="M7 11V7a5 5 0 0 1 10 0v4" strokeLinecap="round" />
+          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
-          {!compact && <span>PIN Keamanan</span>}
+          {!compact && <span>{loggingOut ? 'Keluar...' : 'Keluar Akun'}</span>}
         </button>
-
-        <Link
-          href="/docs"
-          title={compact ? 'Dokumentasi Sistem' : undefined}
-          className="flex min-h-[44px] w-full items-center gap-3 rounded-xl px-3 text-xs font-medium text-[var(--ku-text-secondary)] hover:bg-[var(--ku-bg-subtle)] hover:text-[var(--ku-text-primary)]"
-        >
-          <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9">
-            <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" strokeLinecap="round" />
-            <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" strokeLinejoin="round" />
-          </svg>
-          {!compact && <span>Dokumentasi Sistem</span>}
-        </Link>
       </div>
     </div>
   );
@@ -449,24 +596,24 @@ export function DashboardShell({
         }}
       />
 
-      {/* DESKTOP PERSISTENT COLLAPSIBLE SIDEBAR */}
+      {/* DESKTOP PERSISTENT NEO-BANK SIDEBAR */}
       <aside
         aria-label="Navigasi samping dashboard"
-        className={`relative z-20 hidden shrink-0 border-r border-[var(--ku-border)] bg-[var(--ku-bg-elevated)]/80 p-3.5 backdrop-blur-xl transition-[width] duration-200 lg:block ${
-          sidebarCollapsed ? 'w-[76px]' : 'w-60'
+        className={`relative z-20 hidden shrink-0 border-r border-[var(--ku-border)] bg-[var(--ku-bg)]/90 p-3.5 transition-[width] duration-200 lg:block ${
+          sidebarCollapsed ? 'w-[80px]' : 'w-[272px]'
         }`}
       >
-        <div className="sticky top-3.5 h-[calc(100svh-1.75rem)]">
-          {renderSidebarLinks(sidebarCollapsed)}
+        <div className="sticky top-3.5 h-[calc(100svh-1.75rem)] overflow-y-auto">
+          {renderNeoBankSidebar(sidebarCollapsed)}
         </div>
       </aside>
 
       {/* MAIN CONTENT SHELL */}
       <div className="relative z-10 flex min-w-0 flex-1 flex-col">
-        {/* TOP UTILITY BAR (Search Anything Cmd+K + Persona + Theme + Avatar) */}
-        <header className="sticky top-0 z-30 border-b border-[var(--ku-border)] bg-[var(--ku-bg)]/80 px-4 py-2.5 backdrop-blur-xl sm:px-6">
+        {/* TOP UTILITY BAR */}
+        <header className="sticky top-0 z-30 border-b border-[var(--ku-border)] bg-[var(--ku-bg)]/85 px-4 py-2.5 backdrop-blur-xl sm:px-6">
           <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2.5">
               <button
                 type="button"
                 onClick={() => setMobileDrawerOpen(true)}
@@ -478,9 +625,11 @@ export function DashboardShell({
                 </svg>
               </button>
 
-              <h1 className="text-base font-bold tracking-tight text-[var(--ku-text-primary)] sm:text-lg">
-                {NAV_ITEMS.find((i) => i.id === activeView)?.label ?? 'Dashboard'}
-              </h1>
+              <div>
+                <h1 className="text-base font-bold tracking-tight text-[var(--ku-text-primary)] sm:text-lg">
+                  {NAV_ITEMS.find((i) => i.id === activeView)?.label ?? 'Dashboard'}
+                </h1>
+              </div>
             </div>
 
             <div className="flex items-center gap-2">
@@ -488,55 +637,61 @@ export function DashboardShell({
               <button
                 type="button"
                 onClick={() => setSearchOpen(true)}
-                className="inline-flex min-h-[44px] items-center gap-3 rounded-xl border border-[var(--ku-border)] bg-[var(--ku-bg-elevated)]/85 px-3.5 text-xs text-[var(--ku-text-muted)] transition-colors hover:border-[var(--ku-border-strong)] sm:w-64 sm:justify-between"
+                className="inline-flex min-h-[44px] items-center gap-3 rounded-xl border border-[var(--ku-border)] bg-[var(--ku-bg-elevated)]/85 px-3.5 text-xs text-[var(--ku-text-muted)] transition-colors hover:border-[var(--ku-border-strong)] sm:w-60 sm:justify-between"
               >
                 <span className="inline-flex items-center gap-2">
                   <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                     <circle cx="11" cy="11" r="7" />
                     <path d="M20 20l-3.5-3.5" strokeLinecap="round" />
                   </svg>
-                  <span className="hidden sm:inline">Cari menu atau resi...</span>
+                  <span className="hidden sm:inline">Cari modul atau resi...</span>
                 </span>
                 <kbd className="hidden rounded border border-[var(--ku-border)] bg-[var(--ku-bg-subtle)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--ku-text-secondary)] sm:inline">
                   Ctrl K
                 </kbd>
               </button>
 
-              {/* Theme Switch */}
-              <button
-                type="button"
-                onClick={() => setTheme(isDark ? 'light' : 'dark')}
-                aria-label={isDark ? 'Ubah ke tema terang' : 'Ubah ke tema gelap'}
-                className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-[var(--ku-border)] bg-[var(--ku-bg-elevated)]/85 text-[var(--ku-text-secondary)] hover:border-[var(--ku-border-strong)] hover:text-[var(--ku-text-primary)]"
-              >
-                {isDark ? (
-                  <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                    <circle cx="12" cy="12" r="4" />
-                    <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" strokeLinecap="round" />
-                  </svg>
-                ) : (
-                  <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                    <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" strokeLinecap="round" strokeLinejoin="round" />
-                  </svg>
-                )}
-              </button>
-
-              {/* Active User Persona / Account Switcher Button */}
+              {/* Demo Role Switcher Button for Competition Evaluators */}
               <button
                 type="button"
                 onClick={() => setAccountModalOpen(true)}
-                aria-label="Ganti akun atau peran pengguna"
-                className="inline-flex min-h-[44px] items-center gap-2.5 rounded-xl border border-[var(--ku-border)] bg-[var(--ku-bg-elevated)]/85 px-2.5 text-left hover:border-[var(--ku-border-strong)]"
+                aria-label="Beralih akun simulasi juri"
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-[var(--ku-border)] bg-[var(--ku-bg-elevated)]/85 px-3 text-xs font-semibold text-[var(--ku-text-secondary)] transition-colors hover:border-[var(--ku-border-strong)] hover:text-[var(--ku-text-primary)]"
               >
-                <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[var(--ku-accent-solid)] font-mono text-xs font-bold text-[var(--ku-accent-on-solid)]">
+                <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                  <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" strokeLinecap="round" />
+                  <circle cx="9" cy="7" r="4" />
+                  <path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" strokeLinecap="round" />
+                </svg>
+                <span className="hidden md:inline">Peran Demo</span>
+              </button>
+
+              {/* Profile Quick Shortcut */}
+              <button
+                type="button"
+                onClick={() => handleNavigateView('profile')}
+                aria-label="Buka Profil Saya"
+                className={`inline-flex min-h-[44px] items-center gap-2 rounded-xl border px-2.5 text-left transition-colors ${
+                  activeView === 'profile'
+                    ? 'border-[var(--ku-border-strong)] bg-[var(--ku-accent-soft)]'
+                    : 'border-[var(--ku-border)] bg-[var(--ku-bg-elevated)]/85 hover:border-[var(--ku-border-strong)]'
+                }`}
+              >
+                <span
+                  aria-hidden="true"
+                  className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg font-mono text-xs font-bold text-white"
+                  style={{
+                    background: 'linear-gradient(135deg, #2563eb 0%, #4f46e5 100%)',
+                  }}
+                >
                   {userInitials}
                 </span>
-                <span className="hidden text-xs leading-tight md:block">
-                  <strong className="block font-semibold text-[var(--ku-text-primary)]">
-                    {state.user?.full_name ?? 'Memuat Sesi...'}
+                <span className="hidden text-xs leading-tight xl:block">
+                  <strong className="block max-w-[120px] truncate font-semibold text-[var(--ku-text-primary)]">
+                    {fullName}
                   </strong>
-                  <span className="font-mono text-[10px] uppercase text-[var(--ku-accent-text)]">
-                    {state.user?.role ?? 'sender'}
+                  <span className="font-mono text-[10px] text-[var(--ku-accent-text)]">
+                    {roleLabel}
                   </span>
                 </span>
               </button>
@@ -611,6 +766,19 @@ export function DashboardShell({
               onRefreshIntegrity={() => reloadAllUserData(bookFilter)}
             />
           )}
+
+          {activeView === 'profile' && (
+            <ProfilePanel
+              user={state.user}
+              walletSummary={state.walletSummary}
+              completedSettlements={state.completedSettlements}
+              cumulativeSavedIdr={state.cumulativeSavedIdr}
+              securityLogs={state.securityLogs}
+              loggingOut={loggingOut}
+              onRefreshData={() => reloadAllUserData(bookFilter)}
+              onLogout={handleLogout}
+            />
+          )}
         </main>
       </div>
 
@@ -621,7 +789,7 @@ export function DashboardShell({
         title="Menu KirimUtuh"
         maxWidthClass="max-w-sm"
       >
-        {renderSidebarLinks(false)}
+        {renderNeoBankSidebar(false)}
       </NativeModalDialog>
 
       {/* QUICK SEARCH & COMMAND DIALOG (Ctrl+K / Cmd+K) */}
@@ -640,7 +808,7 @@ export function DashboardShell({
               id="cmd-search-input"
               type="search"
               autoFocus
-              placeholder="Contoh: SAR, Auto-Split, atau KU-20261204-..."
+              placeholder="Contoh: SAR, Profil Saya, atau KU-20261204-..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className="min-h-[44px] w-full rounded-xl border border-[var(--ku-border)] bg-[var(--ku-bg-subtle)] px-4 text-sm text-[var(--ku-text-primary)]"
@@ -707,12 +875,12 @@ export function DashboardShell({
         </div>
       </NativeModalDialog>
 
-      {/* MULTI-ROLE PERSONA SWITCHER & CUSTOM LOGIN DIALOG */}
+      {/* MULTI-ROLE DEMO PERSONA SWITCHER DIALOG */}
       <NativeModalDialog
         open={accountModalOpen}
         onClose={() => setAccountModalOpen(false)}
-        title="Sesi Pengguna & Peran Ekosistem"
-        subtitle="Beralih instan antar aktor proposal untuk menguji alur Pengirim, Pencari Valas, dan Keluarga."
+        title="Beralih Aktor Simulasi Evaluasi"
+        subtitle="Gunakan panel ini untuk menguji alur Pengirim, Pencari Valas, dan Keluarga Penerima dalam satu sesi."
       >
         <div className="space-y-4">
           <div className="space-y-2">
@@ -749,119 +917,31 @@ export function DashboardShell({
             })}
           </div>
 
-          <form onSubmit={handleCustomLogin} className="space-y-3 border-t border-[var(--ku-border)] pt-4">
-            <p className="font-mono text-[11px] font-semibold text-[var(--ku-text-muted)]">
-              ATAU MASUK DENGAN EMAIL SENDIRI
+          {authFeedback && (
+            <p role="alert" className="text-xs font-medium text-[var(--ku-danger-text)]">
+              {authFeedback}
             </p>
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-              <div>
-                <label htmlFor="custom-login-email" className="block text-[11px] text-[var(--ku-text-secondary)]">
-                  Email
-                </label>
-                <input
-                  id="custom-login-email"
-                  type="email"
-                  autoComplete="username"
-                  required
-                  value={loginEmail}
-                  onChange={(e) => setLoginEmail(e.target.value)}
-                  className="mt-1 min-h-[44px] w-full rounded-lg border border-[var(--ku-border)] bg-[var(--ku-bg-subtle)] px-3 text-xs text-[var(--ku-text-primary)]"
-                />
-              </div>
-              <div>
-                <label htmlFor="custom-login-pw" className="block text-[11px] text-[var(--ku-text-secondary)]">
-                  Kata Sandi
-                </label>
-                <input
-                  id="custom-login-pw"
-                  type="password"
-                  autoComplete="current-password"
-                  required
-                  value={loginPassword}
-                  onChange={(e) => setLoginPassword(e.target.value)}
-                  className="mt-1 min-h-[44px] w-full rounded-lg border border-[var(--ku-border)] bg-[var(--ku-bg-subtle)] px-3 text-xs text-[var(--ku-text-primary)]"
-                />
-              </div>
-            </div>
+          )}
 
-            {authFeedback && (
-              <p role="alert" className="text-xs font-medium text-[var(--ku-danger-text)]">
-                {authFeedback}
-              </p>
-            )}
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--ku-border)] pt-3">
+            <Link
+              href="/register?switch=1"
+              onClick={() => setAccountModalOpen(false)}
+              className="inline-flex min-h-[44px] items-center rounded-lg px-2 text-xs font-bold text-[var(--ku-accent-text)] hover:underline"
+            >
+              Buat Akun Baru Lainnya
+            </Link>
 
             <button
-              type="submit"
-              className="min-h-[44px] w-full rounded-xl bg-[var(--ku-accent-solid)] text-xs font-bold text-[var(--ku-accent-on-solid)]"
+              type="button"
+              disabled={loggingOut}
+              onClick={handleLogout}
+              className="inline-flex min-h-[44px] items-center rounded-xl border border-[var(--ku-danger-text)]/35 bg-[var(--ku-danger-soft)] px-3.5 text-xs font-bold text-[var(--ku-danger-text)]"
             >
-              Masuk Akun
+              {loggingOut ? 'Keluar...' : 'Keluar ke Halaman Login'}
             </button>
-          </form>
-        </div>
-      </NativeModalDialog>
-
-      {/* 6-DIGIT TRANSACTION PIN GUARD CONFIGURATION DIALOG */}
-      <NativeModalDialog
-        open={pinModalOpen}
-        onClose={() => setPinModalOpen(false)}
-        title="Pengaturan PIN Transaksi 6 Digit"
-        subtitle="PIN disimpan terenkripsi (bcrypt) di tabel terisolasi user_pin_secrets."
-      >
-        <form onSubmit={handleChangePin} className="space-y-4">
-          {state.user?.has_pin && (
-            <div>
-              <label htmlFor="curr-pin-field" className="block text-xs font-semibold text-[var(--ku-text-secondary)]">
-                PIN Saat Ini
-              </label>
-              <input
-                id="curr-pin-field"
-                type="password"
-                inputMode="numeric"
-                maxLength={6}
-                required
-                value={currentPinInput}
-                onChange={(e) => setCurrentPinInput(e.target.value)}
-                className="mt-1 min-h-[44px] w-full rounded-xl border border-[var(--ku-border)] bg-[var(--ku-bg-subtle)] px-3.5 font-mono text-sm tracking-widest text-[var(--ku-text-primary)]"
-              />
-            </div>
-          )}
-
-          <div>
-            <label htmlFor="new-pin-field" className="block text-xs font-semibold text-[var(--ku-text-secondary)]">
-              PIN 6 Digit Baru
-            </label>
-            <input
-              id="new-pin-field"
-              type="password"
-              inputMode="numeric"
-              maxLength={6}
-              required
-              value={newPinInput}
-              onChange={(e) => setNewPinInput(e.target.value)}
-              className="mt-1 min-h-[44px] w-full rounded-xl border border-[var(--ku-border)] bg-[var(--ku-bg-subtle)] px-3.5 font-mono text-sm tracking-widest text-[var(--ku-text-primary)]"
-            />
           </div>
-
-          {pinFeedback && (
-            <p
-              role={pinFeedback.ok ? 'status' : 'alert'}
-              className={`rounded-xl p-3 text-xs font-medium ${
-                pinFeedback.ok
-                  ? 'bg-[var(--ku-accent-soft)] text-[var(--ku-accent-text)]'
-                  : 'bg-[var(--ku-danger-soft)] text-[var(--ku-danger-text)]'
-              }`}
-            >
-              {pinFeedback.text}
-            </p>
-          )}
-
-          <button
-            type="submit"
-            className="min-h-[44px] w-full rounded-xl bg-[var(--ku-accent-solid)] text-xs font-bold text-[var(--ku-accent-on-solid)]"
-          >
-            Simpan PIN Keamanan
-          </button>
-        </form>
+        </div>
       </NativeModalDialog>
 
       {/* SMART E-RECEIPT INSPECTOR DIALOG */}

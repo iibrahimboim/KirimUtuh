@@ -1,9 +1,8 @@
-import {
-  LandingExperience,
-  type PublicOrderBookItem,
-} from '@/components/landing/LandingExperience';
+import { LandingExperience } from '@/components/landing/LandingExperience';
+import type { LandingSessionUser } from '@/components/landing/LandingNavbar';
 import { getMidMarketRates } from '@/lib/services/frankfurter';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
+import { createSupabaseServerClient } from '@/lib/supabase/server';
 import type {
   ExchangeRateQuote,
   FxCurrencyCode,
@@ -37,48 +36,41 @@ const FALLBACK_INTEGRITY: LedgerIntegrityReport = {
 export default async function LandingHomePage() {
   let initialQuotes = FALLBACK_QUOTES;
   let initialIntegrity = FALLBACK_INTEGRITY;
-  let initialOrderBook: PublicOrderBookItem[] = [];
+  let initialUser: LandingSessionUser | null = null;
 
   try {
-    const [{ quotes }, admin] = await Promise.all([
+    const [{ quotes }, admin, serverClient] = await Promise.all([
       getMidMarketRates(),
       Promise.resolve(createSupabaseAdminClient()),
+      createSupabaseServerClient(),
     ]);
     initialQuotes = quotes;
 
-    const [{ data: integrityData }, { data: openOrders }] = await Promise.all([
+    const [{ data: integrityData }, { data: authData }] = await Promise.all([
       admin.rpc('verify_ledger_integrity'),
-      admin
-        .from('p2p_orders')
-        .select(
-          'id, side, base_currency, target_currency, amount, filled_amount, exchange_rate, order_type, status, created_at'
-        )
-        .in('status', ['OPEN', 'PARTIAL'])
-        .order('created_at', { ascending: true })
-        .limit(30),
+      serverClient.auth.getUser(),
     ]);
 
     if (integrityData) {
       initialIntegrity = integrityData as LedgerIntegrityReport;
     }
 
-    initialOrderBook = (openOrders ?? []).map((o) => {
-      const amount = Number(o.amount);
-      const filled = Number(o.filled_amount);
-      return {
-        id: o.id,
-        side: o.side,
-        base_currency: o.base_currency as FxCurrencyCode,
-        target_currency: 'IDR',
-        amount,
-        filled_amount: filled,
-        open_amount: Number((amount - filled).toFixed(4)),
-        exchange_rate: Number(o.exchange_rate),
-        order_type: o.order_type,
-        status: o.status,
-        created_at: o.created_at,
+    if (authData?.user) {
+      const { data: profile } = await serverClient
+        .from('users')
+        .select('full_name, email')
+        .eq('id', authData.user.id)
+        .single();
+
+      initialUser = {
+        fullName:
+          profile?.full_name ??
+          (authData.user.user_metadata?.full_name as string | undefined) ??
+          authData.user.email?.split('@')[0] ??
+          'Pengguna',
+        email: profile?.email ?? authData.user.email ?? '',
       };
-    });
+    }
   } catch {
     // Graceful SSR resilience if database container is paused during static preview
   }
@@ -87,7 +79,7 @@ export default async function LandingHomePage() {
     <LandingExperience
       initialQuotes={initialQuotes}
       initialIntegrity={initialIntegrity}
-      initialOrderBook={initialOrderBook}
+      initialUser={initialUser}
     />
   );
 }

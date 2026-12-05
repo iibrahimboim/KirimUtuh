@@ -15,6 +15,7 @@ import {
   type LedgerIntegrityReport,
 } from '@/lib/types/domain';
 import type { Metadata } from 'next';
+import { redirect } from 'next/navigation';
 import React, { Suspense } from 'react';
 
 export const dynamic = 'force-dynamic';
@@ -22,7 +23,7 @@ export const dynamic = 'force-dynamic';
 export const metadata: Metadata = {
   title: 'Workspace Transaksi | KirimUtuh P2P & Auto-Split',
   description:
-    'Dashboard dinamis pertukaran valuta asing P2P 0% spread, dompet multi-mata uang, dan manajemen distribusi rekening keluarga.',
+    'Dashboard dinamis pertukaran valuta asing P2P 0% spread, dompet multi-mata uang, manajemen Auto-Split keluarga, dan profil keamanan.',
 };
 
 const VALID_VIEWS: DashboardView[] = [
@@ -31,6 +32,7 @@ const VALID_VIEWS: DashboardView[] = [
   'wallets',
   'splits',
   'ledger',
+  'profile',
 ];
 
 const FALLBACK_QUOTES: Record<FxCurrencyCode, ExchangeRateQuote> = {
@@ -70,12 +72,36 @@ export default async function DynamicDashboardPage(props: DashboardPageProps) {
     ? upperCorridor
     : 'USD';
 
+  // Server-side Auth Gate (defense-in-depth alongside root proxy.ts)
+  let serverClient: Awaited<ReturnType<typeof createSupabaseServerClient>> | null = null;
+  let authUserId: string | null = null;
+
+  try {
+    serverClient = await createSupabaseServerClient();
+    const {
+      data: { user },
+    } = await serverClient.auth.getUser();
+    authUserId = user?.id ?? null;
+  } catch {
+    authUserId = null;
+  }
+
+  if (!authUserId || !serverClient) {
+    const returnParams = new URLSearchParams();
+    if (params.view) returnParams.set('view', params.view);
+    if (params.corridor) returnParams.set('corridor', params.corridor);
+    const nextTarget = returnParams.toString()
+      ? `/dashboard?${returnParams.toString()}`
+      : '/dashboard';
+    redirect(`/login?next=${encodeURIComponent(nextTarget)}`);
+  }
+
   const bootstrap: DashboardBootstrapState = {
     user: null,
     quotes: FALLBACK_QUOTES,
     wallets: CURRENCY_CODES.map((c) => ({
       id: `init-${c}`,
-      user_id: '',
+      user_id: authUserId,
       currency_code: c,
       available_balance: 0,
       locked_escrow_balance: 0,
@@ -97,35 +123,81 @@ export default async function DynamicDashboardPage(props: DashboardPageProps) {
     cumulativeSavedIdr: 0,
     completedSettlements: 0,
     integrity: FALLBACK_INTEGRITY,
+    securityLogs: [],
   };
 
   try {
-    const [{ quotes }, admin, serverClient] = await Promise.all([
+    const [{ quotes }, admin] = await Promise.all([
       getMidMarketRates(),
       Promise.resolve(createSupabaseAdminClient()),
-      createSupabaseServerClient(),
     ]);
     bootstrap.quotes = quotes;
 
-    const [{ data: integrityData }, { data: openOrders }, { data: matches }] =
-      await Promise.all([
-        admin.rpc('verify_ledger_integrity'),
-        admin
-          .from('p2p_orders')
-          .select(
-            'id, side, base_currency, target_currency, amount, filled_amount, exchange_rate, order_type, status, created_at'
-          )
-          .in('status', ['OPEN', 'PARTIAL'])
-          .order('created_at', { ascending: true })
-          .limit(50),
-        admin
-          .from('order_matches')
-          .select(
-            'id, base_currency, matched_fx_amount, execution_rate, settled_idr_amount, bank_fee_saved_idr, auto_split_applied, receipt_number, created_at'
-          )
-          .order('created_at', { ascending: false })
-          .limit(20),
-      ]);
+    const [
+      { data: integrityData },
+      { data: openOrders },
+      { data: matches },
+      { data: profile },
+      { data: userWallets },
+      { data: userOrders },
+      { data: userRules },
+      { data: userDists },
+      { data: userLedger },
+      { data: userSecurityLogs },
+    ] = await Promise.all([
+      admin.rpc('verify_ledger_integrity'),
+      admin
+        .from('p2p_orders')
+        .select(
+          'id, side, base_currency, target_currency, amount, filled_amount, exchange_rate, order_type, status, created_at'
+        )
+        .in('status', ['OPEN', 'PARTIAL'])
+        .order('created_at', { ascending: true })
+        .limit(50),
+      admin
+        .from('order_matches')
+        .select(
+          'id, base_currency, matched_fx_amount, execution_rate, settled_idr_amount, bank_fee_saved_idr, auto_split_applied, receipt_number, created_at'
+        )
+        .order('created_at', { ascending: false })
+        .limit(20),
+      serverClient.from('users').select('*').eq('id', authUserId).single(),
+      serverClient
+        .from('wallets')
+        .select('*')
+        .eq('user_id', authUserId)
+        .order('currency_code', { ascending: true }),
+      serverClient
+        .from('p2p_orders')
+        .select('*')
+        .eq('user_id', authUserId)
+        .order('created_at', { ascending: false })
+        .limit(50),
+      serverClient
+        .from('split_rules')
+        .select('*')
+        .eq('is_active', true)
+        .or(`user_id.eq.${authUserId},beneficiary_user_id.eq.${authUserId}`)
+        .order('sort_order', { ascending: true }),
+      serverClient
+        .from('split_distributions')
+        .select('*')
+        .or(`sender_user_id.eq.${authUserId},beneficiary_user_id.eq.${authUserId}`)
+        .order('created_at', { ascending: false })
+        .limit(30),
+      serverClient
+        .from('transactions_ledger')
+        .select('*')
+        .eq('user_id', authUserId)
+        .order('created_at', { ascending: false })
+        .limit(80),
+      serverClient
+        .from('security_audit_logs')
+        .select('id, event_type, severity, details, created_at')
+        .eq('user_id', authUserId)
+        .order('created_at', { ascending: false })
+        .limit(15),
+    ]);
 
     if (integrityData) {
       bootstrap.integrity = integrityData as LedgerIntegrityReport;
@@ -157,126 +229,87 @@ export default async function DynamicDashboardPage(props: DashboardPageProps) {
       bank_fee_saved_idr: Number(m.bank_fee_saved_idr),
     }));
 
-    const {
-      data: { user },
-    } = await serverClient.auth.getUser();
+    bootstrap.user = profile ?? null;
+    bootstrap.securityLogs = (userSecurityLogs ?? []).map((item) => ({
+      id: item.id,
+      event_type: item.event_type,
+      severity: item.severity as 'INFO' | 'WARN' | 'CRITICAL',
+      details: (item.details as Record<string, unknown>) ?? {},
+      created_at: item.created_at,
+    }));
 
-    if (user) {
-      const [
-        { data: profile },
-        { data: userWallets },
-        { data: userOrders },
-        { data: userRules },
-        { data: userDists },
-        { data: userLedger },
-      ] = await Promise.all([
-        serverClient.from('users').select('*').eq('id', user.id).single(),
-        serverClient
-          .from('wallets')
-          .select('*')
-          .eq('user_id', user.id)
-          .order('currency_code', { ascending: true }),
-        serverClient
-          .from('p2p_orders')
-          .select('*')
-          .eq('user_id', user.id)
-          .order('created_at', { ascending: false })
-          .limit(50),
-        serverClient
-          .from('split_rules')
-          .select('*')
-          .eq('is_active', true)
-          .or(`user_id.eq.${user.id},beneficiary_user_id.eq.${user.id}`)
-          .order('sort_order', { ascending: true }),
-        serverClient
-          .from('split_distributions')
-          .select('*')
-          .or(`sender_user_id.eq.${user.id},beneficiary_user_id.eq.${user.id}`)
-          .order('created_at', { ascending: false })
-          .limit(30),
-        serverClient
-          .from('transactions_ledger')
-          .select('*')
-          .eq('user_id', user.id)
-          .order('created_at', { ascending: false })
-          .limit(80),
-      ]);
-
-      bootstrap.user = profile ?? null;
-
-      let availVal = 0;
-      let lockVal = 0;
-      bootstrap.wallets = (userWallets ?? []).map((w) => {
-        const curr = w.currency_code as CurrencyCode;
-        const avail = Number(w.available_balance);
-        const locked = Number(w.locked_escrow_balance);
-        const r = curr === 'IDR' ? 1 : quotes[curr as FxCurrencyCode]?.mid_market_rate ?? 0;
-        const aIdr = Math.round(avail * r);
-        const lIdr = Math.round(locked * r);
-        availVal += aIdr;
-        lockVal += lIdr;
-        return {
-          ...w,
-          available_balance: avail,
-          locked_escrow_balance: locked,
-          mid_market_rate_idr: r,
-          valuation_idr: aIdr + lIdr,
-        };
-      });
-
-      bootstrap.walletSummary = {
-        available_valuation_idr: availVal,
-        locked_escrow_valuation_idr: lockVal,
-        total_portfolio_valuation_idr: availVal + lockVal,
+    let availVal = 0;
+    let lockVal = 0;
+    bootstrap.wallets = (userWallets ?? []).map((w) => {
+      const curr = w.currency_code as CurrencyCode;
+      const avail = Number(w.available_balance);
+      const locked = Number(w.locked_escrow_balance);
+      const r = curr === 'IDR' ? 1 : quotes[curr as FxCurrencyCode]?.mid_market_rate ?? 0;
+      const aIdr = Math.round(avail * r);
+      const lIdr = Math.round(locked * r);
+      availVal += aIdr;
+      lockVal += lIdr;
+      return {
+        ...w,
+        available_balance: avail,
+        locked_escrow_balance: locked,
+        mid_market_rate_idr: r,
+        valuation_idr: aIdr + lIdr,
       };
+    });
 
-      bootstrap.myOrders = (userOrders ?? []).map((o) => ({
-        ...o,
-        amount: Number(o.amount),
-        filled_amount: Number(o.filled_amount),
-        exchange_rate: Number(o.exchange_rate),
-        locked_escrow_amount: Number(o.locked_escrow_amount),
-        remaining_escrow_amount: Number(o.remaining_escrow_amount),
-      }));
+    bootstrap.walletSummary = {
+      available_valuation_idr: availVal,
+      locked_escrow_valuation_idr: lockVal,
+      total_portfolio_valuation_idr: availVal + lockVal,
+    };
 
-      bootstrap.splitRules = (userRules ?? []).map((r) => ({
-        ...r,
-        percentage_share: Number(r.percentage_share),
-        allocated_balance_idr: Number(r.allocated_balance_idr),
-      }));
+    bootstrap.myOrders = (userOrders ?? []).map((o) => ({
+      ...o,
+      amount: Number(o.amount),
+      filled_amount: Number(o.filled_amount),
+      exchange_rate: Number(o.exchange_rate),
+      locked_escrow_amount: Number(o.locked_escrow_amount),
+      remaining_escrow_amount: Number(o.remaining_escrow_amount),
+    }));
 
-      bootstrap.splitDistributions = (userDists ?? []).map((d) => ({
-        ...d,
-        percentage_share: Number(d.percentage_share),
-        allocated_idr_amount: Number(d.allocated_idr_amount),
-      }));
+    bootstrap.splitRules = (userRules ?? []).map((r) => ({
+      ...r,
+      percentage_share: Number(r.percentage_share),
+      allocated_balance_idr: Number(r.allocated_balance_idr),
+    }));
 
-      let savedSum = 0;
-      let countSettle = 0;
-      bootstrap.ledgerEntries = (userLedger ?? []).map((e) => {
-        const s = Number(e.bank_fee_saved_idr ?? 0);
-        savedSum += s;
-        if (
-          e.entry_type === 'AUTO_SPLIT_DISTRIBUTION' ||
-          e.entry_type === 'SWAP_SETTLEMENT_CREDIT'
-        ) {
-          countSettle += 1;
-        }
-        return {
-          ...e,
-          amount: Number(e.amount),
-          available_balance_after: Number(e.available_balance_after),
-          locked_escrow_after: Number(e.locked_escrow_after),
-          exchange_rate: e.exchange_rate !== null ? Number(e.exchange_rate) : null,
-          bank_fee_saved_idr: s,
-        };
-      });
+    bootstrap.splitDistributions = (userDists ?? []).map((d) => ({
+      ...d,
+      percentage_share: Number(d.percentage_share),
+      allocated_idr_amount: Number(d.allocated_idr_amount),
+    }));
 
-      bootstrap.cumulativeSavedIdr = savedSum;
-      bootstrap.completedSettlements = countSettle;
-    }
+    let savedSum = 0;
+    let countSettle = 0;
+    bootstrap.ledgerEntries = (userLedger ?? []).map((e) => {
+      const s = Number(e.bank_fee_saved_idr ?? 0);
+      savedSum += s;
+      if (
+        e.entry_type === 'AUTO_SPLIT_DISTRIBUTION' ||
+        e.entry_type === 'SWAP_SETTLEMENT_CREDIT'
+      ) {
+        countSettle += 1;
+      }
+      return {
+        ...e,
+        amount: Number(e.amount),
+        available_balance_after: Number(e.available_balance_after),
+        locked_escrow_after: Number(e.locked_escrow_after),
+        exchange_rate: e.exchange_rate !== null ? Number(e.exchange_rate) : null,
+        bank_fee_saved_idr: s,
+      };
+    });
+
+    bootstrap.cumulativeSavedIdr = savedSum;
+    bootstrap.completedSettlements = countSettle;
   } catch {
-    // Graceful SSR resilience if database container is paused
+    // Graceful SSR resilience if upstream API is momentarily unreachable
   }
 
   return (

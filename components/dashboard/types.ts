@@ -15,7 +15,16 @@ export type DashboardView =
   | 'swap'
   | 'wallets'
   | 'splits'
-  | 'ledger';
+  | 'ledger'
+  | 'profile';
+
+export interface SecurityAuditLogItem {
+  id: string;
+  event_type: string;
+  severity: 'INFO' | 'WARN' | 'CRITICAL';
+  details: Record<string, unknown>;
+  created_at: string;
+}
 
 export interface EnrichedWalletItem {
   id: string;
@@ -141,4 +150,5 @@ export interface DashboardBootstrapState {
   cumulativeSavedIdr: number;
   completedSettlements: number;
   integrity: LedgerIntegrityReport;
+  securityLogs: SecurityAuditLogItem[];
 }

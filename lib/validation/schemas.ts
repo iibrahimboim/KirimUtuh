@@ -28,6 +28,20 @@ export const setPinSchema = z.object({
   currentPin: pinSchema.optional(),
 });
 
+export const updateProfileSchema = z.object({
+  fullName: z
+    .string()
+    .trim()
+    .min(2, 'Nama lengkap minimal 2 karakter.')
+    .max(100, 'Nama lengkap maksimal 100 karakter.'),
+  countryCode: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .regex(/^[A-Z]{2,3}$/, 'Kode negara wajib 2 sampai 3 huruf kapital.'),
+  role: z.enum(['sender', 'seeker', 'beneficiary']).optional(),
+});
+
 export const depositWalletSchema = z.object({
   currency: z.enum(CURRENCY_CODES),
   amount: z.number().positive('Nominal deposit harus lebih dari 0.').max(10_000_000_000),

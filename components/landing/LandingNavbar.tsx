@@ -6,13 +6,26 @@ import Link from 'next/link';
 import React, { useEffect, useState } from 'react';
 
 const NAV_LINKS = [
-  { href: '/#fitur-utama', label: 'Fitur Utama' },
-  { href: '/#live-kurs', label: 'Live Kurs' },
-  { href: '/#p2p-market', label: 'P2P Market' },
+  { href: '/#simulasi-xray', label: 'Simulasi X-Ray' },
+  { href: '/#auto-split', label: 'Auto-Split' },
+  { href: '/#live-kurs', label: 'Kurs Live' },
   { href: '/docs', label: 'Dokumentasi' },
 ];
 
-export function LandingNavbar() {
+export interface LandingSessionUser {
+  fullName: string;
+  email: string;
+}
+
+interface LandingNavbarProps {
+  user: LandingSessionUser | null;
+  startTransactionHref: string;
+}
+
+export function LandingNavbar({
+  user,
+  startTransactionHref,
+}: LandingNavbarProps) {
   const { resolvedTheme, setTheme } = useTheme();
   const [mounted, setMounted] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -33,6 +46,15 @@ export function LandingNavbar() {
   }, [mobileMenuOpen]);
 
   const isDark = !mounted || resolvedTheme !== 'light';
+  const initials = user
+    ? user.fullName
+        .split(' ')
+        .filter(Boolean)
+        .map((p) => p[0])
+        .slice(0, 2)
+        .join('')
+        .toUpperCase() || 'KU'
+    : null;
 
   return (
     <header className="sticky top-3 z-40 mx-auto w-full max-w-6xl px-4 sm:px-6">
@@ -79,12 +101,33 @@ export function LandingNavbar() {
               )}
             </button>
 
-            <Link
-              href="/dashboard"
-              className="hidden min-h-[44px] items-center justify-center rounded-lg bg-[var(--ku-accent-solid)] px-4 text-sm font-semibold text-[var(--ku-accent-on-solid)] transition-colors hover:bg-[var(--ku-accent-solid-hover)] active:scale-[0.99] sm:inline-flex"
-            >
-              Mulai Transaksi
-            </Link>
+            {user ? (
+              <Link
+                href={startTransactionHref}
+                className="hidden min-h-[44px] items-center gap-2.5 rounded-lg bg-[var(--ku-accent-solid)] px-4 text-sm font-semibold text-[var(--ku-accent-on-solid)] transition-colors hover:bg-[var(--ku-accent-solid-hover)] sm:inline-flex"
+              >
+                <span className="inline-flex h-6 w-6 items-center justify-center rounded-md bg-white/20 font-mono text-xs font-bold">
+                  {initials}
+                </span>
+                <span>Buka Dashboard</span>
+              </Link>
+            ) : (
+              <>
+                <Link
+                  href="/login"
+                  className="hidden min-h-[44px] items-center justify-center rounded-lg border border-[var(--ku-border)] bg-[var(--ku-bg-subtle)] px-3.5 text-sm font-semibold text-[var(--ku-text-primary)] transition-colors hover:border-[var(--ku-border-strong)] sm:inline-flex"
+                >
+                  Masuk
+                </Link>
+
+                <Link
+                  href={startTransactionHref}
+                  className="hidden min-h-[44px] items-center justify-center rounded-lg bg-[var(--ku-accent-solid)] px-4 text-sm font-semibold text-[var(--ku-accent-on-solid)] transition-colors hover:bg-[var(--ku-accent-solid-hover)] active:scale-[0.99] sm:inline-flex"
+                >
+                  Mulai Transaksi
+                </Link>
+              </>
+            )}
 
             <button
               type="button"
@@ -100,7 +143,7 @@ export function LandingNavbar() {
                 </svg>
               ) : (
                 <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <path d="M4 7h16M4 12h16M4 17h16" stroke-linecap="round" />
+                  <path d="M4 7h16M4 12h16M4 17h16" strokeLinecap="round" />
                 </svg>
               )}
             </button>
@@ -123,13 +166,33 @@ export function LandingNavbar() {
                   {link.label}
                 </Link>
               ))}
-              <Link
-                href="/dashboard"
-                onClick={() => setMobileMenuOpen(false)}
-                className="mt-2 inline-flex min-h-[44px] w-full items-center justify-center rounded-lg bg-[var(--ku-accent-solid)] px-4 text-sm font-semibold text-[var(--ku-accent-on-solid)] hover:bg-[var(--ku-accent-solid-hover)]"
-              >
-                Mulai Transaksi
-              </Link>
+
+              {user ? (
+                <Link
+                  href={startTransactionHref}
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="mt-2 inline-flex min-h-[44px] items-center justify-center rounded-lg bg-[var(--ku-accent-solid)] px-4 text-sm font-semibold text-[var(--ku-accent-on-solid)]"
+                >
+                  Buka Dashboard ({user.fullName.split(' ')[0]})
+                </Link>
+              ) : (
+                <div className="mt-2 grid grid-cols-2 gap-2">
+                  <Link
+                    href="/login"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="inline-flex min-h-[44px] items-center justify-center rounded-lg border border-[var(--ku-border)] bg-[var(--ku-bg-subtle)] px-3 text-sm font-semibold text-[var(--ku-text-primary)] hover:border-[var(--ku-border-strong)]"
+                  >
+                    Masuk
+                  </Link>
+                  <Link
+                    href={startTransactionHref}
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="inline-flex min-h-[44px] items-center justify-center rounded-lg bg-[var(--ku-accent-solid)] px-3 text-sm font-semibold text-[var(--ku-accent-on-solid)] hover:bg-[var(--ku-accent-solid-hover)]"
+                  >
+                    Mulai Transaksi
+                  </Link>
+                </div>
+              )}
             </div>
           </div>
         )}
