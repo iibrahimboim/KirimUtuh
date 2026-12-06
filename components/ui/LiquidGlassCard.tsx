@@ -16,7 +16,7 @@ interface LiquidGlassCardProps extends React.HTMLAttributes<HTMLElement> {
  */
 export function LiquidGlassCard({
   as: Tag = 'article',
-  refract = true,
+  refract = false,
   glassOptions,
   className = '',
   children,

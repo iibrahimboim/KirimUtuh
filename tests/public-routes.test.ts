@@ -69,7 +69,26 @@ async function verifyPublicRoutes() {
     homeHtml.includes('href="/login?next=%2Fdashboard%3Fcorridor%3DUSD"'),
     'Expected unauthenticated Mulai Transaksi CTA on / to point to /login?next=/dashboard?corridor=USD'
   );
-  console.log('   - / SSR HTML, landmarks, single <h1>, 3D pause control, auth-aware /login CTA & zero em-dash PASSED.');
+  assert.ok(
+    homeHtml.includes('/logo_KirimUtuh.png') &&
+      homeHtml.includes('/images/landing-bg.webp') &&
+      homeHtml.includes('/images/landing-bg-light.webp') &&
+      /fetchpriority="high"/i.test(homeHtml),
+    'Expected owner logo (/logo_KirimUtuh.png) and dual dark/light backgrounds in / HTML'
+  );
+
+  const logoRes = await fetch(`${baseUrl}/logo_KirimUtuh.png`);
+  assert.equal(logoRes.status, 200, 'Expected HTTP 200 on /logo_KirimUtuh.png');
+  assert.match(logoRes.headers.get('content-type') ?? '', /image\/png/i);
+
+  const bgRes = await fetch(`${baseUrl}/images/landing-bg.webp`);
+  assert.equal(bgRes.status, 200, 'Expected HTTP 200 on /images/landing-bg.webp');
+  assert.match(bgRes.headers.get('content-type') ?? '', /image\/webp/i);
+
+  const bgLightRes = await fetch(`${baseUrl}/images/landing-bg-light.webp`);
+  assert.equal(bgLightRes.status, 200, 'Expected HTTP 200 on /images/landing-bg-light.webp');
+  assert.match(bgLightRes.headers.get('content-type') ?? '', /image\/webp/i);
+  console.log('   - / SSR HTML, landmarks, single <h1>, logo & dual dark/light blur backgrounds, 3D pause control & zero em-dash PASSED.');
 
   console.log('1b) Verifying Auth Pages (/login & /register) and Mandatory /dashboard Auth Gate...');
   const loginPageRes = await fetch(`${baseUrl}/login`);

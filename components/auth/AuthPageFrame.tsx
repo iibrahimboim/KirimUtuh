@@ -1,6 +1,7 @@
 'use client';
 
 import { KirimUtuhMark } from '@/components/brand/KirimUtuhMark';
+import { toggleThemeSmoothly } from '@/lib/ui/theme-transition';
 import { useTheme } from 'next-themes';
 import Link from 'next/link';
 import React, { useEffect, useState } from 'react';
@@ -57,7 +58,7 @@ export function AuthPageFrame({ children }: AuthPageFrameProps) {
 
             <button
               type="button"
-              onClick={() => setTheme(isDark ? 'light' : 'dark')}
+              onClick={(e) => toggleThemeSmoothly(isDark ? 'light' : 'dark', setTheme, e)}
               aria-label={isDark ? 'Ubah ke tema terang' : 'Ubah ke tema gelap Obsidian'}
               className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg border border-[var(--ku-border)] bg-[var(--ku-bg-subtle)] text-[var(--ku-text-primary)] transition-colors hover:border-[var(--ku-border-strong)]"
             >

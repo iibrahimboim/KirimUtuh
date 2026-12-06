@@ -19,10 +19,18 @@ import {
   type SmartEReceipt,
   type UserRole,
 } from '@/lib/types/domain';
+import { toggleThemeSmoothly } from '@/lib/ui/theme-transition';
+import { useGSAP } from '@gsap/react';
+import gsap from 'gsap';
+import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { useTheme } from 'next-themes';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+
+if (typeof window !== 'undefined') {
+  gsap.registerPlugin(ScrollTrigger, useGSAP);
+}
 
 interface DashboardShellProps {
   initialState: DashboardBootstrapState;
@@ -90,6 +98,7 @@ export function DashboardShell({
   const { resolvedTheme, setTheme } = useTheme();
 
   const [mounted, setMounted] = useState(false);
+  const mainWorkspaceRef = useRef<HTMLElement | null>(null);
   const [formattedDateLabel, setFormattedDateLabel] = useState('SESI AKTIF');
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
@@ -132,6 +141,41 @@ export function DashboardShell({
       setFormattedDateLabel('SESI TERVERIFIKASI');
     }
   }, []);
+
+  // GSAP staggered entrance when switching views in /dashboard
+  useGSAP(
+    () => {
+      const mm = gsap.matchMedia();
+
+      mm.add('(prefers-reduced-motion: no-preference)', () => {
+        gsap.fromTo(
+          '.ku-liquid-card',
+          { y: 12, autoAlpha: 0.01 },
+          {
+            y: 0,
+            autoAlpha: 1,
+            duration: 0.36,
+            stagger: 0.04,
+            ease: 'power2.out',
+            overwrite: 'auto',
+            clearProps: 'transform,opacity,visibility',
+            onComplete: () => {
+              ScrollTrigger.refresh();
+            },
+          }
+        );
+      });
+
+      return () => {
+        mm.revert();
+      };
+    },
+    {
+      dependencies: [activeView],
+      scope: mainWorkspaceRef,
+      revertOnUpdate: true,
+    }
+  );
 
   // Global Ctrl+K / Cmd+K shortcut for Quick Search Dialog
   useEffect(() => {
@@ -366,7 +410,7 @@ export function DashboardShell({
 
             <button
               type="button"
-              onClick={() => setTheme(isDark ? 'light' : 'dark')}
+              onClick={(e) => toggleThemeSmoothly(isDark ? 'light' : 'dark', setTheme, e)}
               aria-label={isDark ? 'Ubah ke tema terang' : 'Ubah ke tema gelap'}
               title={isDark ? 'Tema Terang' : 'Tema Gelap'}
               className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-[var(--ku-border)] bg-[var(--ku-bg-subtle)] text-[var(--ku-text-secondary)] hover:text-[var(--ku-text-primary)]"
@@ -407,7 +451,7 @@ export function DashboardShell({
                 type="button"
                 role="switch"
                 aria-checked={isDark}
-                onClick={() => setTheme(isDark ? 'light' : 'dark')}
+                onClick={(e) => toggleThemeSmoothly(isDark ? 'light' : 'dark', setTheme, e)}
                 aria-label={isDark ? 'Tema gelap aktif, klik untuk tema terang' : 'Tema terang aktif, klik untuk tema gelap'}
                 className="inline-flex min-h-[44px] items-center gap-1 rounded-full border border-[var(--ku-border)] bg-[var(--ku-bg-subtle)]/90 px-1.5"
               >
@@ -603,7 +647,7 @@ export function DashboardShell({
           sidebarCollapsed ? 'w-[80px]' : 'w-[272px]'
         }`}
       >
-        <div className="sticky top-3.5 h-[calc(100svh-1.75rem)] overflow-y-auto">
+        <div data-sidebar-scroll className="sticky top-3.5 h-[calc(100svh-1.75rem)] overflow-y-auto">
           {renderNeoBankSidebar(sidebarCollapsed)}
         </div>
       </aside>
@@ -611,7 +655,7 @@ export function DashboardShell({
       {/* MAIN CONTENT SHELL */}
       <div className="relative z-10 flex min-w-0 flex-1 flex-col">
         {/* TOP UTILITY BAR */}
-        <header className="sticky top-0 z-30 border-b border-[var(--ku-border)] bg-[var(--ku-bg)]/85 px-4 py-2.5 backdrop-blur-xl sm:px-6">
+        <header className="sticky top-0 z-30 border-b border-[var(--ku-border)] bg-[var(--ku-bg)]/90 px-4 py-2.5 backdrop-blur-md sm:px-6">
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">
               <button
@@ -700,7 +744,7 @@ export function DashboardShell({
         </header>
 
         {/* ACTIVE DYNAMIC WORKSPACE VIEW */}
-        <main className="mx-auto w-full max-w-[1360px] flex-1 p-4 sm:p-6">
+        <main ref={mainWorkspaceRef} className="mx-auto w-full max-w-[1360px] flex-1 p-4 sm:p-6">
           {activeView === 'overview' && (
             <OverviewPanel
               corridor={corridor}

@@ -145,13 +145,14 @@
   box-shadow: var(--ku-glass-shadow);
 }
 
-/* Solid layered surface for landing Bento cards */
+/* Layered surface for landing sections so blurred wave backdrop reads gently through */
 .obsidian-surface {
   background-color: var(--ku-bg-elevated);
+  background-color: color-mix(in srgb, var(--ku-bg-elevated) 88%, transparent);
   border: 1px solid var(--ku-border);
 }
 
-/* Liquid Glass Dashboard Card (liquid-glass skill + modern-web-guidance oklab & container query) */
+/* Liquid Glass Dashboard Card (GPU-composited specular glass without CSS transform conflict) */
 .ku-liquid-card {
   container-type: inline-size;
   border-radius: 18px;
@@ -160,14 +161,14 @@
     var(--ku-liquid-top),
     var(--ku-liquid-bottom)
   );
-  backdrop-filter: blur(18px) saturate(1.4);
-  -webkit-backdrop-filter: blur(18px) saturate(1.4);
+  backdrop-filter: blur(12px) saturate(1.28);
+  -webkit-backdrop-filter: blur(12px) saturate(1.28);
   box-shadow:
     var(--ku-liquid-drop),
     inset 0 1px 1px var(--ku-liquid-specular),
     inset 0 -8px 20px rgba(255, 255, 255, 0.03),
     inset 0 0 0 1px var(--ku-liquid-rim);
-  transition: box-shadow 180ms ease, transform 180ms ease;
+  transition: box-shadow 180ms ease;
 }
 
 .ku-liquid-card:hover {
@@ -281,6 +282,49 @@ input[type="range"].ku-slider::-moz-range-thumb {
   border: 2px solid var(--ku-bg-elevated);
   box-shadow: 0 0 14px rgba(59, 130, 246, 0.45);
   transition: transform 150ms ease, background-color 150ms ease;
+}
+
+/* Lenis site-wide smooth scrolling integration */
+html.lenis,
+html.lenis body {
+  height: auto;
+}
+
+html.lenis.lenis-smooth {
+  scroll-behavior: auto !important;
+}
+
+html.lenis.lenis-stopped {
+  overflow: hidden;
+}
+
+/* Smooth GPU View Transition circular reveal between Dark & Light modes */
+html.ku-vt-active::view-transition-old(root),
+html.ku-vt-active::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+html.ku-vt-active::view-transition-old(root) {
+  z-index: 1;
+}
+
+html.ku-vt-active::view-transition-new(root) {
+  z-index: 9999;
+}
+
+html.ku-theme-fade body,
+html.ku-theme-fade header,
+html.ku-theme-fade aside,
+html.ku-theme-fade footer,
+html.ku-theme-fade .obsidian-surface,
+html.ku-theme-fade .liquid-glass,
+html.ku-theme-fade .ku-liquid-card {
+  transition:
+    background-color 420ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 420ms cubic-bezier(0.22, 1, 0.36, 1),
+    color 320ms ease,
+    box-shadow 420ms ease;
 }
 
 /* R-39: Stop non-essential animations when user prefers reduced motion */

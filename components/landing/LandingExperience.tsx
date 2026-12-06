@@ -13,9 +13,16 @@ import type {
   LedgerIntegrityReport,
 } from '@/lib/types/domain';
 import { FX_CURRENCY_CODES } from '@/lib/types/domain';
-import { motion, useReducedMotion, useScroll, useSpring } from 'framer-motion';
+import { useGSAP } from '@gsap/react';
+import gsap from 'gsap';
+import { ScrollTrigger } from 'gsap/ScrollTrigger';
+import { useTheme } from 'next-themes';
 import Link from 'next/link';
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+
+if (typeof window !== 'undefined') {
+  gsap.registerPlugin(ScrollTrigger, useGSAP);
+}
 
 interface LandingExperienceProps {
   initialQuotes: Record<FxCurrencyCode, ExchangeRateQuote>;
@@ -90,13 +97,14 @@ export function LandingExperience({
   initialIntegrity,
   initialUser,
 }: LandingExperienceProps) {
-  const prefersReducedMotion = useReducedMotion();
-  const { scrollYProgress } = useScroll();
-  const topBeamScaleX = useSpring(scrollYProgress, {
-    stiffness: 130,
-    damping: 28,
-    mass: 0.3,
-  });
+  const { resolvedTheme } = useTheme();
+  const [mounted, setMounted] = useState(false);
+
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const bgBlurLayerRef = useRef<HTMLDivElement | null>(null);
+  const topProgressBarRef = useRef<HTMLDivElement | null>(null);
+  const xraySectionRef = useRef<HTMLElement | null>(null);
+  const autoSplitSectionRef = useRef<HTMLElement | null>(null);
 
   const [quotes, setQuotes] = useState(initialQuotes);
   const [integrity, setIntegrity] = useState(initialIntegrity);
@@ -109,6 +117,146 @@ export function LandingExperience({
   const [ratesError, setRatesError] = useState<string | null>(null);
   const [checkingLedger, setCheckingLedger] = useState(false);
   const [ledgerError, setLedgerError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  // Scoped GSAP + ScrollTrigger choreography ordered top-to-bottom across the page
+  useGSAP(
+    () => {
+      const root = rootRef.current;
+      if (!root) return;
+
+      const mm = gsap.matchMedia();
+
+      mm.add('(prefers-reduced-motion: no-preference)', () => {
+        // 1. Top reading progress beam
+        if (topProgressBarRef.current) {
+          gsap.fromTo(
+            topProgressBarRef.current,
+            { scaleX: 0 },
+            {
+              scaleX: 1,
+              ease: 'none',
+              scrollTrigger: {
+                id: 'landing-top-progress',
+                trigger: root,
+                start: 'top top',
+                end: 'bottom bottom',
+                scrub: 0.25,
+                refreshPriority: 3,
+              },
+            }
+          );
+        }
+
+        // 2. Dual-theme background artwork progressive blur: 0px at top -> clamped 20px from #simulasi-xray onward
+        if (bgBlurLayerRef.current && xraySectionRef.current) {
+          gsap.fromTo(
+            bgBlurLayerRef.current,
+            { filter: 'blur(0px)', scale: 1.06 },
+            {
+              filter: 'blur(20px)',
+              scale: 1.1,
+              ease: 'none',
+              scrollTrigger: {
+                id: 'landing-bg-blur',
+                trigger: root,
+                start: 'top top',
+                endTrigger: xraySectionRef.current,
+                end: 'top 96px',
+                scrub: 0.65,
+                refreshPriority: 1,
+              },
+            }
+          );
+        }
+
+        // 3. #simulasi-xray card reveal
+        if (xraySectionRef.current) {
+          gsap.from('[data-xray-card]', {
+            y: 28,
+            autoAlpha: 0,
+            duration: 0.7,
+            ease: 'power3.out',
+            clearProps: 'transform,opacity,visibility',
+            scrollTrigger: {
+              id: 'landing-xray-reveal',
+              trigger: xraySectionRef.current,
+              start: 'top 85%',
+              toggleActions: 'play none none none',
+              once: true,
+            },
+          });
+        }
+
+        // 4. #auto-split proportional bar + 3 staggered family cards
+        if (autoSplitSectionRef.current) {
+          const splitTl = gsap.timeline({
+            scrollTrigger: {
+              id: 'landing-split-reveal',
+              trigger: autoSplitSectionRef.current,
+              start: 'top 84%',
+              toggleActions: 'play none none none',
+              once: true,
+            },
+          });
+
+          splitTl
+            .from('[data-split-bar]', {
+              scaleX: 0,
+              transformOrigin: 'left center',
+              duration: 0.65,
+              ease: 'power3.out',
+              clearProps: 'transform',
+            })
+            .from(
+              '[data-split-card]',
+              {
+                y: 24,
+                autoAlpha: 0,
+                stagger: 0.1,
+                duration: 0.55,
+                ease: 'power2.out',
+                clearProps: 'transform,opacity,visibility',
+              },
+              '-=0.35'
+            );
+        }
+
+        // 5. #live-kurs 6 corridor cards via ScrollTrigger.batch
+        ScrollTrigger.batch('[data-kurs-card]', {
+          interval: 0.08,
+          batchMax: 3,
+          start: 'top 88%',
+          once: true,
+          onEnter: (batch) => {
+            gsap.fromTo(
+              batch,
+              { y: 20, autoAlpha: 0 },
+              {
+                y: 0,
+                autoAlpha: 1,
+                stagger: 0.08,
+                duration: 0.5,
+                ease: 'power2.out',
+                overwrite: 'auto',
+                clearProps: 'transform,opacity,visibility',
+              }
+            );
+          },
+        });
+      });
+
+      return () => {
+        mm.revert();
+      };
+    },
+    { scope: rootRef }
+  );
+
+  const isLight = mounted && resolvedTheme === 'light';
 
   const handleSelectCorridor = useCallback((code: FxCurrencyCode) => {
     setSelectedCorridor(code);
@@ -185,25 +333,58 @@ export function LandingExperience({
     }
   };
 
-  const revealMotion = prefersReducedMotion
-    ? {}
-    : {
-        initial: { opacity: 0, y: 28 },
-        whileInView: { opacity: 1, y: 0 },
-        viewport: { once: true, margin: '-80px' },
-        transition: { duration: 0.55, ease: [0.22, 1, 0.36, 1] as const },
-      };
-
   return (
-    <div className="flex min-h-screen flex-col">
-      {/* Subtle Top Scroll Choreography Progress Line */}
-      {!prefersReducedMotion && (
-        <motion.div
-          aria-hidden="true"
-          style={{ scaleX: topBeamScaleX, transformOrigin: 'left' }}
-          className="fixed top-0 right-0 left-0 z-50 h-[2px] bg-[var(--ku-accent-solid)]"
+    <div ref={rootRef} className="relative flex min-h-screen flex-col">
+      {/* Dual Dark/Light Progressive Scroll-Blur Background Artwork (0px at Hero -> clamped 20px from #simulasi-xray onward) */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-0 z-0 overflow-hidden"
+      >
+        <div
+          ref={bgBlurLayerRef}
+          className="relative h-full w-full will-change-[transform,filter]"
+          style={{ transform: 'scale(1.06)' }}
+        >
+          <img
+            src="/images/landing-bg.webp"
+            alt=""
+            width={1024}
+            height={571}
+            loading="eager"
+            fetchPriority="high"
+            decoding="async"
+            className={`absolute inset-0 h-full w-full object-cover object-center transition-opacity duration-500 ease-out ${
+              isLight ? 'opacity-0' : 'opacity-85'
+            }`}
+          />
+          <img
+            src="/images/landing-bg-light.webp"
+            alt=""
+            width={1024}
+            height={571}
+            loading="eager"
+            decoding="async"
+            className={`absolute inset-0 h-full w-full object-cover object-center transition-opacity duration-500 ease-out ${
+              isLight ? 'opacity-95' : 'opacity-0'
+            }`}
+          />
+        </div>
+        <div
+          className={`absolute inset-0 transition-opacity duration-500 ease-out ${
+            isLight
+              ? 'bg-gradient-to-b from-[#eef3fb]/25 via-[#eef3fb]/45 to-[#eef3fb]/78'
+              : 'bg-gradient-to-b from-[#05070b]/20 via-[#05070b]/45 to-[#05070b]/82'
+          }`}
         />
-      )}
+      </div>
+
+      {/* Top Scroll Choreography Progress Line */}
+      <div
+        ref={topProgressBarRef}
+        aria-hidden="true"
+        style={{ transform: 'scaleX(0)' }}
+        className="fixed top-0 right-0 left-0 z-50 h-[2px] origin-left bg-[var(--ku-accent-solid)]"
+      />
 
       <a
         href="#konten-utama"
@@ -219,7 +400,7 @@ export function LandingExperience({
 
       <main
         id="konten-utama"
-        className="mx-auto w-full max-w-6xl flex-1 px-4 pb-24 sm:px-6"
+        className="relative z-10 mx-auto w-full max-w-6xl flex-1 px-4 pb-24 sm:px-6"
       >
         {/* ====================================================================
             SECTION 1: SPATIAL 3D CURRENCY PARTICLE HERO (Scrolls FX -> Rp)
@@ -235,13 +416,16 @@ export function LandingExperience({
         {/* ====================================================================
             SECTION 2: CLEAN INTERACTIVE HIDDEN FEE X-RAY SLIDER
            ==================================================================== */}
-        <motion.section
+        <section
           id="simulasi-xray"
-          {...revealMotion}
+          ref={xraySectionRef}
           aria-labelledby="xray-heading"
           className="mt-16 scroll-mt-24 sm:mt-24"
         >
-          <div className="obsidian-surface rounded-2xl p-6 sm:p-8 lg:p-10">
+          <div
+            data-xray-card
+            className="obsidian-surface rounded-2xl p-6 sm:p-8 lg:p-10"
+          >
             <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
               <div>
                 <p className="font-mono text-xs font-semibold tracking-wider text-[var(--ku-accent-text)] uppercase">
@@ -343,14 +527,14 @@ export function LandingExperience({
               </div>
             </div>
           </div>
-        </motion.section>
+        </section>
 
         {/* ====================================================================
             SECTION 3: VISUAL 50 / 30 / 20 AUTO-SPLIT FLOW (Minimal Copy)
            ==================================================================== */}
-        <motion.section
+        <section
           id="auto-split"
-          {...revealMotion}
+          ref={autoSplitSectionRef}
           aria-labelledby="autosplit-heading"
           className="mt-20 scroll-mt-24 sm:mt-28"
         >
@@ -374,6 +558,7 @@ export function LandingExperience({
 
           {/* Proportional Energy Split Bar */}
           <div
+            data-split-bar
             aria-label="Proporsi pembagian 50 persen kebutuhan pokok, 30 persen pendidikan, 20 persen modal usaha"
             className="mt-6 flex h-3 w-full overflow-hidden rounded-xl border border-[var(--ku-border)] bg-[var(--ku-bg-subtle)]"
           >
@@ -396,6 +581,7 @@ export function LandingExperience({
                 <button
                   key={pos.id}
                   type="button"
+                  data-split-card
                   onClick={() => setHighlightedSplitId(pos.id)}
                   onMouseEnter={() => setHighlightedSplitId(pos.id)}
                   aria-pressed={isFocused}
@@ -427,14 +613,13 @@ export function LandingExperience({
               );
             })}
           </div>
-        </motion.section>
+        </section>
 
         {/* ====================================================================
             SECTION 4: COMPACT LIVE KURS STRIP & CLOSING CTA
            ==================================================================== */}
-        <motion.section
+        <section
           id="live-kurs"
-          {...revealMotion}
           aria-labelledby="live-kurs-heading"
           className="mt-20 scroll-mt-24 sm:mt-28"
         >
@@ -485,6 +670,7 @@ export function LandingExperience({
                   <button
                     key={code}
                     type="button"
+                    data-kurs-card
                     onClick={() => handleSelectCorridor(code)}
                     className={`obsidian-surface flex min-h-[76px] items-center justify-between gap-3 rounded-2xl px-5 py-4 text-left transition-colors ${
                       active
@@ -590,10 +776,10 @@ export function LandingExperience({
               </Link>
             </div>
           </div>
-        </motion.section>
+        </section>
       </main>
 
-      <footer className="border-t border-[var(--ku-border)] bg-[var(--ku-bg-elevated)]">
+      <footer className="relative z-10 border-t border-[var(--ku-border)] bg-[var(--ku-bg-elevated)]">
         <div className="mx-auto flex max-w-6xl flex-col items-start justify-between gap-6 px-4 py-8 sm:flex-row sm:items-center sm:px-6">
           <div>
             <KirimUtuhMark />

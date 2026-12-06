@@ -1,9 +1,14 @@
 'use client';
 
-import type { MotionValue } from 'framer-motion';
+import { useGSAP } from '@gsap/react';
+import gsap from 'gsap';
 import { useTheme } from 'next-themes';
 import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
+
+if (typeof window !== 'undefined') {
+  gsap.registerPlugin(useGSAP);
+}
 
 /**
  * Procedural 3D particle currency symbol.
@@ -21,10 +26,21 @@ interface CurrencyParticleFieldProps {
   glyphs: ParticleGlyph[];
   activeId: string;
   destinationGlyph: ParticleGlyph;
-  scrollProgress: MotionValue<number>;
+  scrollProgressRef: React.MutableRefObject<number>;
   paused: boolean;
   className?: string;
   onReadyChange?: (ready: boolean) => void;
+}
+
+interface ThemeTargets {
+  material: THREE.ShaderMaterial;
+  uniforms: {
+    uColorA: { value: THREE.Color };
+    uColorB: { value: THREE.Color };
+    uColorC: { value: THREE.Color };
+    uOpacity: { value: number };
+  };
+  dustMaterial: THREE.PointsMaterial;
 }
 
 const VERTEX_SHADER = /* glsl */ `
@@ -204,7 +220,7 @@ export function CurrencyParticleField({
   glyphs,
   activeId,
   destinationGlyph,
-  scrollProgress,
+  scrollProgressRef,
   paused,
   className,
   onReadyChange,
@@ -212,8 +228,10 @@ export function CurrencyParticleField({
   const mountRef = useRef<HTMLDivElement | null>(null);
   const activeIdRef = useRef(activeId);
   const pausedRef = useRef(paused);
-  const scrollRef = useRef(scrollProgress);
+  const scrollRef = useRef(scrollProgressRef);
+  const themeTargetsRef = useRef<ThemeTargets | null>(null);
   const { resolvedTheme } = useTheme();
+  const resolvedThemeRef = useRef(resolvedTheme);
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
@@ -225,8 +243,82 @@ export function CurrencyParticleField({
   }, [paused]);
 
   useEffect(() => {
-    scrollRef.current = scrollProgress;
-  }, [scrollProgress]);
+    scrollRef.current = scrollProgressRef;
+  }, [scrollProgressRef]);
+
+  useEffect(() => {
+    resolvedThemeRef.current = resolvedTheme;
+  }, [resolvedTheme]);
+
+  // Smooth GSAP tween on WebGL particle colors when switching Dark <-> Light (zero canvas rebuild)
+  useGSAP(
+    () => {
+      const targets = themeTargetsRef.current;
+      if (!targets) return;
+
+      const isLight = resolvedTheme === 'light';
+      const reduceMotion =
+        typeof window !== 'undefined' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const dur = reduceMotion ? 0 : 0.55;
+
+      const cA = new THREE.Color(isLight ? '#1d4ed8' : '#3b82f6');
+      const cB = new THREE.Color(isLight ? '#4338ca' : '#6366f1');
+      const cC = new THREE.Color(isLight ? '#0e7490' : '#22d3ee');
+      const cDust = new THREE.Color(isLight ? '#4338ca' : '#60a5fa');
+
+      targets.material.blending = isLight
+        ? THREE.NormalBlending
+        : THREE.AdditiveBlending;
+      targets.material.needsUpdate = true;
+
+      gsap.to(targets.uniforms.uColorA.value, {
+        r: cA.r,
+        g: cA.g,
+        b: cA.b,
+        duration: dur,
+        ease: 'power2.out',
+        overwrite: 'auto',
+      });
+      gsap.to(targets.uniforms.uColorB.value, {
+        r: cB.r,
+        g: cB.g,
+        b: cB.b,
+        duration: dur,
+        ease: 'power2.out',
+        overwrite: 'auto',
+      });
+      gsap.to(targets.uniforms.uColorC.value, {
+        r: cC.r,
+        g: cC.g,
+        b: cC.b,
+        duration: dur,
+        ease: 'power2.out',
+        overwrite: 'auto',
+      });
+      gsap.to(targets.uniforms.uOpacity, {
+        value: isLight ? 0.95 : 0.9,
+        duration: dur,
+        ease: 'power2.out',
+        overwrite: 'auto',
+      });
+      gsap.to(targets.dustMaterial.color, {
+        r: cDust.r,
+        g: cDust.g,
+        b: cDust.b,
+        duration: dur,
+        ease: 'power2.out',
+        overwrite: 'auto',
+      });
+      gsap.to(targets.dustMaterial, {
+        opacity: isLight ? 0.28 : 0.4,
+        duration: dur,
+        ease: 'power2.out',
+        overwrite: 'auto',
+      });
+    },
+    { dependencies: [resolvedTheme] }
+  );
 
   const glyphKey = glyphs.map((g) => `${g.id}:${g.text}`).join('|');
 
@@ -237,7 +329,7 @@ export function CurrencyParticleField({
     let disposed = false;
     let rafId = 0;
     let cleanupScene: (() => void) | null = null;
-    const isLight = resolvedTheme === 'light';
+    const isLight = resolvedThemeRef.current === 'light';
 
     const start = async () => {
       try {
@@ -354,6 +446,8 @@ export function CurrencyParticleField({
       const dust = new THREE.Points(dustGeometry, dustMaterial);
       scene.add(dust);
 
+      themeTargetsRef.current = { material, uniforms, dustMaterial };
+
       // Pointer tracking projected onto z = 0 plane in glyph-local space
       const raycaster = new THREE.Raycaster();
       const ndc = new THREE.Vector2();
@@ -416,7 +510,6 @@ export function CurrencyParticleField({
       const startMorph = (nextId: string) => {
         const nextShape = shapes.get(nextId);
         if (!nextShape) return;
-        // Morph from the last target glyph (an in-flight morph snaps to its target first)
         const fromShape = shapes.get(currentId) ?? nextShape;
         (fromAttr.array as Float32Array).set(fromShape);
         (toAttr.array as Float32Array).set(nextShape);
@@ -447,8 +540,8 @@ export function CurrencyParticleField({
         }
         uniforms.uMorph.value = easeInOutCubic(morph);
 
-        const targetScroll = Math.min(1, Math.max(0, scrollRef.current.get()));
-        smoothedScroll += (targetScroll - smoothedScroll) * Math.min(1, delta * 6);
+        const targetScroll = Math.min(1, Math.max(0, scrollRef.current.current));
+        smoothedScroll += (targetScroll - smoothedScroll) * Math.min(1, delta * 7);
         uniforms.uScroll.value = easeInOutCubic(smoothedScroll);
 
         const targetStrength = pointerActive ? 1 : 0;
@@ -456,7 +549,9 @@ export function CurrencyParticleField({
           (targetStrength - uniforms.uPointerStrength.value) * Math.min(1, delta * 5);
 
         const idleSpin = Math.sin(elapsed * 0.35) * 0.22;
-        group.rotation.y += (tilt.x * 0.35 + idleSpin + smoothedScroll * 0.5 - group.rotation.y) * Math.min(1, delta * 3);
+        group.rotation.y +=
+          (tilt.x * 0.35 + idleSpin + smoothedScroll * 0.5 - group.rotation.y) *
+          Math.min(1, delta * 3);
         group.rotation.x += (-tilt.y * 0.2 - group.rotation.x) * Math.min(1, delta * 3);
         dust.rotation.y = elapsed * 0.02;
 
@@ -467,6 +562,7 @@ export function CurrencyParticleField({
       onReadyChange?.(true);
 
       cleanupScene = () => {
+        themeTargetsRef.current = null;
         cancelAnimationFrame(rafId);
         resizeObserver.disconnect();
         io.disconnect();
@@ -489,9 +585,9 @@ export function CurrencyParticleField({
       cancelAnimationFrame(rafId);
       cleanupScene?.();
     };
-    // glyphKey captures glyph list changes; theme rebuilds palette and blending
+    // glyphKey captures glyph list changes without tearing down WebGL on theme switches
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [glyphKey, destinationGlyph.text, resolvedTheme]);
+  }, [glyphKey, destinationGlyph.text]);
 
   if (failed) {
     const active = glyphs.find((g) => g.id === activeId) ?? glyphs[0];

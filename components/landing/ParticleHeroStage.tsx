@@ -6,17 +6,15 @@ import {
 } from '@/components/landing/CurrencyParticleField';
 import type { ExchangeRateQuote, FxCurrencyCode } from '@/lib/types/domain';
 import { FX_CURRENCY_CODES } from '@/lib/types/domain';
-import {
-  motion,
-  useMotionValue,
-  useMotionValueEvent,
-  useReducedMotion,
-  useScroll,
-  useSpring,
-  useTransform,
-} from 'framer-motion';
+import { useGSAP } from '@gsap/react';
+import gsap from 'gsap';
+import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import Link from 'next/link';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+
+if (typeof window !== 'undefined') {
+  gsap.registerPlugin(ScrollTrigger, useGSAP);
+}
 
 const PARTICLE_GLYPHS: Array<{
   code: FxCurrencyCode;
@@ -52,17 +50,30 @@ export function ParticleHeroStage({
   isAuthenticated,
 }: ParticleHeroStageProps) {
   const sectionRef = useRef<HTMLElement | null>(null);
-  const prefersReducedMotion = useReducedMotion();
+  const copyRef = useRef<HTMLDivElement | null>(null);
+  const stageRef = useRef<HTMLDivElement | null>(null);
+  const telemetryPillRef = useRef<HTMLDivElement | null>(null);
+  const progressFillRef = useRef<HTMLDivElement | null>(null);
+  const scrollProgressRef = useRef<number>(0);
 
+  const [prefersReducedMotion, setPrefersReducedMotion] = useState(false);
   const [isPaused, setIsPaused] = useState(false);
   const [userLockedCorridor, setUserLockedCorridor] = useState(false);
   const [morphSettledToIdr, setMorphSettledToIdr] = useState(false);
 
   useEffect(() => {
-    if (prefersReducedMotion) {
-      setIsPaused(true);
-    }
-  }, [prefersReducedMotion]);
+    const media = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const apply = (matches: boolean) => {
+      setPrefersReducedMotion(matches);
+      if (matches) {
+        setIsPaused(true);
+      }
+    };
+    apply(media.matches);
+    const onChange = (e: MediaQueryListEvent) => apply(e.matches);
+    media.addEventListener('change', onChange);
+    return () => media.removeEventListener('change', onChange);
+  }, []);
 
   // Gentle auto-cycle across the 6 FX currency particle symbols until user picks one or pauses
   useEffect(() => {
@@ -75,31 +86,87 @@ export function ParticleHeroStage({
       onSelectCorridor(nextCode);
     }, 4400);
 
-    return () => window.clearInterval(timer);
+    return () => window.clearInterval(timer); 
   }, [isPaused, userLockedCorridor, prefersReducedMotion, selectedCorridor, onSelectCorridor]);
 
-  const { scrollYProgress } = useScroll({
-    target: sectionRef,
-    offset: ['start start', 'end end'],
-  });
+  // GSAP ScrollTrigger scrub + gsap.quickTo pointer parallax inside scoped matchMedia
+  useGSAP(
+    () => {
+      const section = sectionRef.current;
+      if (!section) return;
 
-  const smoothScroll = useSpring(scrollYProgress, {
-    stiffness: 110,
-    damping: 26,
-    mass: 0.4,
-  });
+      const mm = gsap.matchMedia();
 
-  const zeroMotionValue = useMotionValue(0);
-  const particleScrollProgress = prefersReducedMotion ? zeroMotionValue : smoothScroll;
+      mm.add('(prefers-reduced-motion: no-preference)', () => {
+        const tl = gsap.timeline({
+          scrollTrigger: {
+            id: 'hero-particle-scrub',
+            trigger: section,
+            start: 'top top',
+            end: 'bottom bottom',
+            scrub: 0.55,
+            refreshPriority: 2,
+            onUpdate: (self) => {
+              scrollProgressRef.current = self.progress;
+              const settled = self.progress > 0.52;
+              setMorphSettledToIdr((prev) => (prev === settled ? prev : settled));
+            },
+          },
+        });
 
-  useMotionValueEvent(particleScrollProgress, 'change', (val) => {
-    const settled = val > 0.52;
-    setMorphSettledToIdr((prev) => (prev === settled ? prev : settled));
-  });
+        if (copyRef.current) {
+          tl.to(copyRef.current, { y: -24, ease: 'none' }, 0);
+        }
+        if (stageRef.current) {
+          tl.to(stageRef.current, { scale: 1.04, duration: 0.65, ease: 'none' }, 0).to(
+            stageRef.current,
+            { scale: 0.98, duration: 0.35, ease: 'none' },
+            0.65
+          );
+        }
+        if (progressFillRef.current) {
+          tl.fromTo(
+            progressFillRef.current,
+            { scaleX: 0.06 },
+            { scaleX: 1, duration: 1, ease: 'none' },
+            0
+          );
+        }
 
-  const copyTranslateY = useTransform(particleScrollProgress, [0, 1], [0, -24]);
-  const stageScale = useTransform(particleScrollProgress, [0, 0.65, 1], [1, 1.04, 0.98]);
-  const progressBarScaleX = useTransform(particleScrollProgress, [0, 1], [0.06, 1]);
+        const pill = telemetryPillRef.current;
+        if (!pill) return;
+
+        const xTo = gsap.quickTo(pill, 'x', { duration: 0.45, ease: 'power3.out' });
+        const yTo = gsap.quickTo(pill, 'y', { duration: 0.45, ease: 'power3.out' });
+
+        const onPointerMove = (e: PointerEvent) => {
+          const rect = section.getBoundingClientRect();
+          const nx = ((e.clientX - rect.left) / rect.width - 0.5) * 2;
+          const ny = ((e.clientY - rect.top) / rect.height - 0.5) * 2;
+          xTo(nx * 4);
+          yTo(ny * 4);
+        };
+
+        const onPointerLeave = () => {
+          xTo(0);
+          yTo(0);
+        };
+
+        section.addEventListener('pointermove', onPointerMove);
+        section.addEventListener('pointerleave', onPointerLeave);
+
+        return () => {
+          section.removeEventListener('pointermove', onPointerMove);
+          section.removeEventListener('pointerleave', onPointerLeave);
+        };
+      });
+
+      return () => {
+        mm.revert();
+      };
+    },
+    { scope: sectionRef }
+  );
 
   const glyphList: ParticleGlyph[] = useMemo(
     () => PARTICLE_GLYPHS.map((item) => ({ id: item.code, text: item.glyph })),
@@ -120,13 +187,13 @@ export function ParticleHeroStage({
       className="relative min-h-[132svh]"
     >
       <div className="sticky top-16 flex min-h-[calc(100svh-4.5rem)] items-center py-6 sm:py-10">
-        {/* Single focal ambient glow behind the 3D particle currency stage (R-13) */}
+        {/* Single soft focal radial glow behind 3D particle currency stage (R-13) */}
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 -z-10 overflow-hidden"
         >
           <div
-            className="absolute top-1/2 right-0 h-[460px] w-[460px] -translate-y-1/2 rounded-full opacity-75 blur-3xl sm:h-[560px] sm:w-[560px]"
+            className="absolute top-1/2 right-0 h-[460px] w-[460px] -translate-y-1/2 rounded-full opacity-40 blur-3xl sm:h-[560px] sm:w-[560px]"
             style={{
               background:
                 'radial-gradient(circle, rgba(59, 130, 246, 0.22) 0%, rgba(99, 102, 241, 0.14) 45%, transparent 72%)',
@@ -136,10 +203,7 @@ export function ParticleHeroStage({
 
         <div className="grid w-full grid-cols-1 items-center gap-8 lg:grid-cols-12 lg:gap-6">
           {/* LEFT: Spacious, Minimal Editorial Copy */}
-          <motion.div
-            style={prefersReducedMotion ? undefined : { y: copyTranslateY }}
-            className="lg:col-span-5"
-          >
+          <div ref={copyRef} className="lg:col-span-5 will-change-transform">
             <p className="font-mono text-xs font-semibold tracking-wider text-[var(--ku-accent-text)] uppercase">
               P2P Remittance • 0% Spread
             </p>
@@ -175,7 +239,10 @@ export function ParticleHeroStage({
             </div>
 
             {/* Live Selected Corridor Telemetry Pill */}
-            <div className="mt-8 inline-flex flex-wrap items-center gap-3 rounded-xl border border-[var(--ku-border)] bg-[var(--ku-bg-elevated)] px-4 py-2.5 text-xs">
+            <div
+              ref={telemetryPillRef}
+              className="mt-8 inline-flex flex-wrap items-center gap-3 rounded-xl border border-[var(--ku-border)] bg-[var(--ku-bg-elevated)] px-4 py-2.5 text-xs will-change-transform"
+            >
               <span className="font-mono font-bold text-[var(--ku-text-primary)]">
                 1 {selectedCorridor} = Rp{' '}
                 {activeRate.toLocaleString('id-ID', {
@@ -187,19 +254,16 @@ export function ParticleHeroStage({
                 {morphSettledToIdr ? 'Konvergensi ke Rp' : 'Gerakkan kursor & scroll'}
               </span>
             </div>
-          </motion.div>
+          </div>
 
           {/* RIGHT: Dominant 3D Currency Particle Stage */}
-          <motion.div
-            style={prefersReducedMotion ? undefined : { scale: stageScale }}
-            className="relative lg:col-span-7"
-          >
+          <div ref={stageRef} className="relative lg:col-span-7 will-change-transform">
             <div className="relative h-[340px] w-full sm:h-[440px] lg:h-[500px]">
               <CurrencyParticleField
                 glyphs={glyphList}
                 activeId={selectedCorridor}
                 destinationGlyph={DESTINATION_GLYPH}
-                scrollProgress={particleScrollProgress}
+                scrollProgressRef={scrollProgressRef}
                 paused={isPaused}
                 className="h-full w-full"
               />
@@ -259,15 +323,16 @@ export function ParticleHeroStage({
               <div className="hidden items-center gap-2.5 rounded-xl border border-[var(--ku-border)] bg-[var(--ku-bg-elevated)] px-3 py-2 font-mono text-[11px] text-[var(--ku-text-muted)] xl:inline-flex">
                 <span className="font-bold text-[var(--ku-accent-text)]">{selectedCorridor}</span>
                 <div className="h-1.5 w-16 overflow-hidden rounded-full bg-[var(--ku-bg-subtle)]">
-                  <motion.div
-                    style={{ scaleX: progressBarScaleX, transformOrigin: 'left' }}
-                    className="h-full w-full bg-[var(--ku-accent-solid)]"
+                  <div
+                    ref={progressFillRef}
+                    className="h-full w-full origin-left bg-[var(--ku-accent-solid)]"
+                    style={{ transform: 'scaleX(0.06)' }}
                   />
                 </div>
                 <span className="font-bold text-[var(--ku-cyan-text)]">Rp</span>
               </div>
             </div>
-          </motion.div>
+          </div>
         </div>
       </div>
     </section>
